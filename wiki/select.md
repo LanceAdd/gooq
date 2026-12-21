@@ -188,15 +188,15 @@ mysql.Substring(User.Name, 1, 3)                      // SUBSTRING(`user`.`name`
 mysql.DateDiff(User.CreatedAt, mysql.Now())        // DATEDIFF(`user`.`created_at`, NOW())
 mysql.CountDistinct(User.Status)                      // COUNT(DISTINCT `user`.`status`)
 
-// Date formatting: each dialect package exports its own DateFormat.
+// Date formatting: each dialect package exports its own function and format syntax.
 dsl.Select(mysql.DateFormat(User.CreatedAt, "%Y-%m-%d")).From(User).ToSql(mysql.Spec{})
 // SELECT DATE_FORMAT(`user`.`created_at`, '%Y-%m-%d') FROM ...
-dsl.Select(pgsql.DateFormat(User.CreatedAt, "%Y-%m-%d")).From(User).ToSql(pgsql.Spec{})
+dsl.Select(pgsql.ToChar(User.CreatedAt, "YYYY-MM-DD")).From(User).ToSql(pgsql.Spec{})
 // SELECT TO_CHAR("user"."created_at", 'YYYY-MM-DD') FROM ...
-dsl.Select(sqlite.DateFormat(User.CreatedAt, "%Y-%m-%d")).From(User).ToSql(sqlite.Spec{})
+dsl.Select(sqlite.Strftime("%Y-%m-%d", User.CreatedAt)).From(User).ToSql(sqlite.Spec{})
 // SELECT strftime('%Y-%m-%d', "user"."created_at") FROM ...
 
-// String aggregation (MySQL GROUP_CONCAT / PG STRING_AGG / SQLite GROUP_CONCAT), exported per dialect package.
+// String aggregation uses native names: mysql.GroupConcat / pgsql.StringAgg / dm.ListAgg / sqlite.GroupConcat.
 mysql.GroupConcat(mysql.GroupConcatOptions{
     Field: User.Name, Separator: "-", OrderBy: []gooq.Expression{User.Name.Asc()},
 }).ToSql(...)  // GROUP_CONCAT(`user`.`name` ORDER BY `user`.`name` ASC SEPARATOR '-')

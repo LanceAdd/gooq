@@ -186,15 +186,15 @@ mysql.Substring(User.Name, 1, 3)                      // SUBSTRING(`user`.`name`
 mysql.DateDiff(User.CreatedAt, mysql.Now())        // DATEDIFF(`user`.`created_at`, NOW())
 mysql.CountDistinct(User.Status)                      // COUNT(DISTINCT `user`.`status`)
 
-// 日期格式化：每个方言包各自导出 DateFormat。
+// 日期格式化：每个方言包导出本库函数和对应的格式语法。
 dsl.Select(mysql.DateFormat(User.CreatedAt, "%Y-%m-%d")).From(User).ToSql(mysql.Spec{})
 // SELECT DATE_FORMAT(`user`.`created_at`, '%Y-%m-%d') FROM ...
-dsl.Select(pgsql.DateFormat(User.CreatedAt, "%Y-%m-%d")).From(User).ToSql(pgsql.Spec{})
+dsl.Select(pgsql.ToChar(User.CreatedAt, "YYYY-MM-DD")).From(User).ToSql(pgsql.Spec{})
 // SELECT TO_CHAR("user"."created_at", 'YYYY-MM-DD') FROM ...
-dsl.Select(sqlite.DateFormat(User.CreatedAt, "%Y-%m-%d")).From(User).ToSql(sqlite.Spec{})
+dsl.Select(sqlite.Strftime("%Y-%m-%d", User.CreatedAt)).From(User).ToSql(sqlite.Spec{})
 // SELECT strftime('%Y-%m-%d', "user"."created_at") FROM ...
 
-// 字符串聚合（MySQL GROUP_CONCAT / PG STRING_AGG / SQLite GROUP_CONCAT），按方言包导出。
+// 字符串聚合使用本库函数名：mysql.GroupConcat / pgsql.StringAgg / dm.ListAgg / sqlite.GroupConcat。
 mysql.GroupConcat(mysql.GroupConcatOptions{
     Field: User.Name, Separator: "-", OrderBy: []gooq.Expression{User.Name.Asc()},
 }).ToSql(...)  // GROUP_CONCAT(`user`.`name` ORDER BY `user`.`name` ASC SEPARATOR '-')

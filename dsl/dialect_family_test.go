@@ -164,24 +164,24 @@ func TestDsl_DM(t *testing.T) {
 		t.AssertNil(err)
 		t.Assert(sql, `SELECT "USER"."STATUS" FROM "USER" WHERE "USER"."DELETED_AT" IS NULL GROUP BY ROLLUP("USER"."STATUS")`)
 
-		sql, _, err = Select(dm.DateFormat(testUser.CreatedAt, "%Y-%m-%d")).From(testUser).ToSql(dm.Spec{})
+		sql, _, err = Select(dm.ToChar(testUser.CreatedAt, "YYYY-MM-DD")).From(testUser).ToSql(dm.Spec{})
 		t.AssertNil(err)
 		t.Assert(sql, `SELECT TO_CHAR("USER"."CREATED_AT", 'YYYY-MM-DD') FROM "USER" WHERE "USER"."DELETED_AT" IS NULL`)
 
-		sql, args, err = Select(dm.DateAdd(testUser.CreatedAt, 1, "DAY")).From(testUser).ToSql(dm.Spec{})
+		sql, args, err = Select(dm.DateAdd("DAY", 1, testUser.CreatedAt)).From(testUser).ToSql(dm.Spec{})
 		t.AssertNil(err)
 		t.Assert(sql, `SELECT DATEADD(DAY, ?, "USER"."CREATED_AT") FROM "USER" WHERE "USER"."DELETED_AT" IS NULL`)
 		t.AssertEQ(args, []any{1})
 
-		sql, _, err = Select(dm.DateDiff(testUser.CreatedAt, testUser.DeletedAt)).From(testUser).Unscoped().ToSql(dm.Spec{})
+		sql, _, err = Select(dm.DateDiff("DAY", testUser.DeletedAt, testUser.CreatedAt)).From(testUser).Unscoped().ToSql(dm.Spec{})
 		t.AssertNil(err)
 		t.Assert(sql, `SELECT DATEDIFF(DAY, "USER"."DELETED_AT", "USER"."CREATED_AT") FROM "USER"`)
 
-		sql, _, err = Select(dm.IfNull(testUser.Name, gooq.Str("x"))).From(testUser).ToSql(dm.Spec{})
+		sql, _, err = Select(dm.Nvl(testUser.Name, gooq.Str("x"))).From(testUser).ToSql(dm.Spec{})
 		t.AssertNil(err)
 		t.Assert(sql, `SELECT NVL("USER"."NAME", 'x') FROM "USER" WHERE "USER"."DELETED_AT" IS NULL`)
 
-		sql, _, err = Select(dm.GroupConcat(dm.GroupConcatOptions{
+		sql, _, err = Select(dm.ListAgg(dm.ListAggOptions{
 			Field:     testUser.Name,
 			Separator: "|",
 			OrderBy:   []gooq.Expression{testUser.Id.Asc()},

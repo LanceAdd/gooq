@@ -44,12 +44,6 @@ func Max(field gooq.Expression) *gooq.FuncExpr {
 	})
 }
 
-func AnyValue(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "ANY_VALUE(" + strings.Join(argsSQL, ", ") + ")"
-	})
-}
-
 func ArrayAgg(field gooq.Expression) *gooq.FuncExpr {
 	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
 		return "ARRAY_AGG(" + strings.Join(argsSQL, ", ") + ")"
@@ -92,15 +86,15 @@ func Every(field gooq.Expression) *gooq.FuncExpr {
 	})
 }
 
-func JsonArrayAgg(field gooq.Expression) *gooq.FuncExpr {
+func JsonAgg(field gooq.Expression) *gooq.FuncExpr {
 	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "JSON_ARRAYAGG(" + strings.Join(argsSQL, ", ") + ")"
+		return "JSON_AGG(" + strings.Join(argsSQL, ", ") + ")"
 	})
 }
 
 func JsonObjectAgg(key, value any) *gooq.FuncExpr {
 	return gooq.NewFunc(key, value).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "JSON_OBJECTAGG(" + strings.Join(argsSQL, ", ") + ")"
+		return "JSON_OBJECT_AGG(" + strings.Join(argsSQL, ", ") + ")"
 	})
 }
 
@@ -266,8 +260,8 @@ func Mode(orderBy ...gooq.Expression) *gooq.FuncExpr {
 	)
 }
 
-// GroupConcatOptions 是字符串聚合选项。
-type GroupConcatOptions struct {
+// StringAggOptions 是字符串聚合选项。
+type StringAggOptions struct {
 	// Field 是聚合字段（必填）。
 	Field gooq.Expression
 	// Separator 是分隔符（默认 ","）。
@@ -285,12 +279,6 @@ func Round(e gooq.Expression, decimals any) *gooq.FuncExpr {
 	})
 }
 
-func IfNull(a, b gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(a, b).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return fmt.Sprintf("COALESCE(%s, %s)", argsSQL[0], argsSQL[1])
-	})
-}
-
 // Now 渲染事务开始时的带时区时间。
 func Now() *gooq.FuncExpr {
 	return gooq.NewFunc().RenderWith(func(_ *gooq.RenderContext, _ []string) string {
@@ -298,7 +286,7 @@ func Now() *gooq.FuncExpr {
 	})
 }
 
-func CurDate() *gooq.FuncExpr {
+func CurrentDate() *gooq.FuncExpr {
 	return gooq.NewFunc().RenderWith(func(_ *gooq.RenderContext, _ []string) string {
 		return "CURRENT_DATE"
 	})
@@ -325,15 +313,15 @@ func DateDiff(a, b gooq.Expression) *gooq.FuncExpr {
 	})
 }
 
-// DateFormat 日期格式化（TO_CHAR）；format 使用 MySQL 格式符（%Y-%m-%d 等），这里转换。
-func DateFormat(field gooq.Expression, format string) *gooq.FuncExpr {
+// ToChar 日期格式化，format 使用 TO_CHAR 模板（YYYY-MM-DD 等）。
+func ToChar(field gooq.Expression, format string) *gooq.FuncExpr {
 	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return fmt.Sprintf("TO_CHAR(%s, %s)", argsSQL[0], sqlgen.QuoteLiteralStandard(sqlgen.TOCharFormat(format)))
+		return fmt.Sprintf("TO_CHAR(%s, %s)", argsSQL[0], sqlgen.QuoteLiteralStandard(format))
 	})
 }
 
-// GroupConcat 渲染 STRING_AGG。DISTINCT 自 PostgreSQL 16 起可用。
-func GroupConcat(options GroupConcatOptions) *gooq.FuncExpr {
+// StringAgg 渲染 STRING_AGG。DISTINCT 自 PostgreSQL 16 起可用。
+func StringAgg(options StringAggOptions) *gooq.FuncExpr {
 	return gooq.NewFunc(options.Field).RenderWith(func(rc *gooq.RenderContext, argsSQL []string) string {
 		separator := options.Separator
 		if separator == "" {
@@ -352,7 +340,7 @@ func GroupConcat(options GroupConcatOptions) *gooq.FuncExpr {
 			orderSQL = strings.Join(parts, ", ")
 		}
 		if options.Distinct && orderSQL != "" && !sqlgen.SameAggregateOrder(argsSQL[0], orderSQL) {
-			rc.Fail(fmt.Errorf("gooq: GROUP_CONCAT DISTINCT with a different ORDER BY is not supported by dialect %s", Dialect))
+			rc.Fail(fmt.Errorf("gooq: STRING_AGG DISTINCT with a different ORDER BY is not supported by dialect %s", Dialect))
 			return ""
 		}
 		sqlStr := fmt.Sprintf("STRING_AGG(%s%s, %s", distinct, argsSQL[0], sqlgen.QuoteLiteralStandard(separator))
@@ -360,11 +348,5 @@ func GroupConcat(options GroupConcatOptions) *gooq.FuncExpr {
 			sqlStr += " ORDER BY " + orderSQL
 		}
 		return sqlStr + ")"
-	})
-}
-
-func Median(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return fmt.Sprintf("PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY %s)", argsSQL[0])
 	})
 }

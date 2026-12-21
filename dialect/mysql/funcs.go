@@ -50,12 +50,6 @@ func AnyValue(field gooq.Expression) *gooq.FuncExpr {
 	})
 }
 
-func ArrayAgg(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "ARRAY_AGG(" + strings.Join(argsSQL, ", ") + ")"
-	})
-}
-
 func BitAnd(field gooq.Expression) *gooq.FuncExpr {
 	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
 		return "BIT_AND(" + strings.Join(argsSQL, ", ") + ")"
@@ -74,24 +68,6 @@ func BitXor(field gooq.Expression) *gooq.FuncExpr {
 	})
 }
 
-func BoolAnd(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "BOOL_AND(" + strings.Join(argsSQL, ", ") + ")"
-	})
-}
-
-func BoolOr(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "BOOL_OR(" + strings.Join(argsSQL, ", ") + ")"
-	})
-}
-
-func Every(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "EVERY(" + strings.Join(argsSQL, ", ") + ")"
-	})
-}
-
 func JsonArrayAgg(field gooq.Expression) *gooq.FuncExpr {
 	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
 		return "JSON_ARRAYAGG(" + strings.Join(argsSQL, ", ") + ")"
@@ -107,12 +83,6 @@ func JsonObjectAgg(key, value any) *gooq.FuncExpr {
 func Grouping(field gooq.Expression) *gooq.FuncExpr {
 	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
 		return "GROUPING(" + strings.Join(argsSQL, ", ") + ")"
-	})
-}
-
-func XmlAgg(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "XMLAGG(" + strings.Join(argsSQL, ", ") + ")"
 	})
 }
 
@@ -236,36 +206,6 @@ func PercentRank() *gooq.FuncExpr {
 	})
 }
 
-func PercentileCont(fraction any, orderBy ...gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(fraction).RenderWith(
-		func(rc *gooq.RenderContext, argsSQL []string) string {
-			return fmt.Sprintf(
-				"PERCENTILE_CONT(%s) WITHIN GROUP (ORDER BY %s)",
-				argsSQL[0], sqlgen.RenderExprList(rc, orderBy),
-			)
-		},
-	)
-}
-
-func PercentileDisc(fraction any, orderBy ...gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(fraction).RenderWith(
-		func(rc *gooq.RenderContext, argsSQL []string) string {
-			return fmt.Sprintf(
-				"PERCENTILE_DISC(%s) WITHIN GROUP (ORDER BY %s)",
-				argsSQL[0], sqlgen.RenderExprList(rc, orderBy),
-			)
-		},
-	)
-}
-
-func Mode(orderBy ...gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc().RenderWith(
-		func(rc *gooq.RenderContext, _ []string) string {
-			return "MODE() WITHIN GROUP (ORDER BY " + sqlgen.RenderExprList(rc, orderBy) + ")"
-		},
-	)
-}
-
 // GroupConcatOptions 是字符串聚合选项。
 type GroupConcatOptions struct {
 	// Field 是聚合字段（必填）。
@@ -345,11 +285,5 @@ func GroupConcat(options GroupConcatOptions) *gooq.FuncExpr {
 			sqlStr += " SEPARATOR " + quoteLiteralMySQL(options.Separator)
 		}
 		return sqlStr + ")"
-	})
-}
-
-func Median(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return fmt.Sprintf("MEDIAN(%s)", argsSQL[0])
 	})
 }

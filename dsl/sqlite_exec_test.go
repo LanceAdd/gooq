@@ -39,7 +39,7 @@ func TestSQLiteOffsetAndNowExecute(t *testing.T) {
 	if err != nil || got != 2 {
 		t.Fatalf("offset value %d %v", got, err)
 	}
-	sqlText, args, err := Select(sqlite.Now()).From(item).DB("sqlite-offset").ToSql(sqlite.Spec{})
+	sqlText, args, err := Select(sqlite.CurrentTimestamp()).From(item).DB("sqlite-offset").ToSql(sqlite.Spec{})
 	if err != nil || !strings.Contains(sqlText, "CURRENT_TIMESTAMP") {
 		t.Fatalf("now sql %s %v", sqlText, err)
 	}
@@ -50,21 +50,8 @@ func TestSQLiteOffsetAndNowExecute(t *testing.T) {
 	}
 }
 
-func TestGroupConcatOrderArgsStayOutOfSQLiteWhere(t *testing.T) {
-	sqlText, args, err := Select(sqlite.GroupConcat(sqlite.GroupConcatOptions{
-		Field:   testUser.Name,
-		OrderBy: []gooq.Expression{testUser.Name.Eq("a")},
-	})).From(testUser).Where(testUser.Id.Eq(int64(1))).ToSql(sqlite.Spec{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(sqlText, "ORDER BY") {
-		t.Fatalf("sqlite kept order: %s", sqlText)
-	}
-	if len(args) != 1 || args[0] != int64(1) {
-		t.Fatalf("args %#v", args)
-	}
-	sqlText, args, err = Select(mysql.GroupConcat(mysql.GroupConcatOptions{
+func TestGroupConcatOrderArgs(t *testing.T) {
+	sqlText, args, err := Select(mysql.GroupConcat(mysql.GroupConcatOptions{
 		Field:   testUser.Name,
 		OrderBy: []gooq.Expression{testUser.Name.Eq("a")},
 	})).From(testUser).Where(testUser.Id.Eq(int64(1))).ToSql(mysql.Spec{})

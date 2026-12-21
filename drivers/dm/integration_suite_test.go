@@ -285,13 +285,13 @@ func TestDMSuiteLive(t *testing.T) {
 		words := newSuiteTable("WORDS", "ID", "NAME", "SCORE", "CREATED_AT")
 
 		queries := []gooq.Expression{
-			sqldm.IfNull(words.Field("NAME"), gooq.Str("unknown")),
-			sqldm.CurDate(),
-			sqldm.DateAdd(words.Field("CREATED_AT"), 1, "DAY"),
-			sqldm.DateDiff(sqldm.Now(), words.Field("CREATED_AT")),
-			sqldm.DateFormat(words.Field("CREATED_AT"), "%Y-%m-%d"),
+			sqldm.Nvl(words.Field("NAME"), gooq.Str("unknown")),
+			sqldm.CurrentDate(),
+			sqldm.DateAdd("DAY", 1, words.Field("CREATED_AT")),
+			sqldm.DateDiff("DAY", words.Field("CREATED_AT"), sqldm.Sysdate()),
+			sqldm.ToChar(words.Field("CREATED_AT"), "YYYY-MM-DD"),
 			sqldm.Round(words.Field("SCORE"), 2),
-			sqldm.GroupConcat(sqldm.GroupConcatOptions{Field: words.Field("NAME"), Separator: "|"}),
+			sqldm.ListAgg(sqldm.ListAggOptions{Field: words.Field("NAME"), Separator: "|"}),
 		}
 		for _, expr := range queries {
 			sqlText, args, err := dsl.Select(expr).From(words).ToSql(sqldm.Spec{})

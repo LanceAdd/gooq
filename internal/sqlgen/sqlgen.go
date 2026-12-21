@@ -79,18 +79,6 @@ func RenderExprList(rc *gooq.RenderContext, exprs []gooq.Expression) string {
 	return strings.Join(parts, ", ")
 }
 
-// TOCharFormat 把 MySQL 日期格式符（%Y-%m-%d 等）转成 TO_CHAR 格式。
-func TOCharFormat(format string) string {
-	return toCharReplacer.Replace(format)
-}
-
-var toCharReplacer = strings.NewReplacer(
-	"%Y", "YYYY", "%y", "YY",
-	"%m", "MM", "%d", "DD",
-	"%H", "HH24", "%i", "MI", "%s", "SS",
-	"%e", "FMDD", "%j", "DDD",
-)
-
 // SameAggregateOrder 判断 ORDER BY 文本是否只引用了 field 本身（可带 ASC/DESC）。
 func SameAggregateOrder(field, order string) bool {
 	for _, part := range strings.Split(order, ",") {
@@ -111,7 +99,7 @@ func CanonicalDateUnit(unit string) (string, error) {
 	case "YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND":
 		return strings.ToUpper(strings.TrimSpace(unit)), nil
 	default:
-		return "", fmt.Errorf("gooq: DATE_ADD unit %q is not supported", unit)
+		return "", fmt.Errorf("gooq: date unit %q is not supported", unit)
 	}
 }
 

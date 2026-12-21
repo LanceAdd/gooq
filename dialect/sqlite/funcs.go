@@ -44,75 +44,15 @@ func Max(field gooq.Expression) *gooq.FuncExpr {
 	})
 }
 
-func AnyValue(field gooq.Expression) *gooq.FuncExpr {
+func JsonGroupArray(field gooq.Expression) *gooq.FuncExpr {
 	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "ANY_VALUE(" + strings.Join(argsSQL, ", ") + ")"
+		return "json_group_array(" + strings.Join(argsSQL, ", ") + ")"
 	})
 }
 
-func ArrayAgg(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "ARRAY_AGG(" + strings.Join(argsSQL, ", ") + ")"
-	})
-}
-
-func BitAnd(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "BIT_AND(" + strings.Join(argsSQL, ", ") + ")"
-	})
-}
-
-func BitOr(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "BIT_OR(" + strings.Join(argsSQL, ", ") + ")"
-	})
-}
-
-func BitXor(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "BIT_XOR(" + strings.Join(argsSQL, ", ") + ")"
-	})
-}
-
-func BoolAnd(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "BOOL_AND(" + strings.Join(argsSQL, ", ") + ")"
-	})
-}
-
-func BoolOr(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "BOOL_OR(" + strings.Join(argsSQL, ", ") + ")"
-	})
-}
-
-func Every(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "EVERY(" + strings.Join(argsSQL, ", ") + ")"
-	})
-}
-
-func JsonArrayAgg(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "JSON_ARRAYAGG(" + strings.Join(argsSQL, ", ") + ")"
-	})
-}
-
-func JsonObjectAgg(key, value any) *gooq.FuncExpr {
+func JsonGroupObject(key, value any) *gooq.FuncExpr {
 	return gooq.NewFunc(key, value).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "JSON_OBJECTAGG(" + strings.Join(argsSQL, ", ") + ")"
-	})
-}
-
-func Grouping(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "GROUPING(" + strings.Join(argsSQL, ", ") + ")"
-	})
-}
-
-func XmlAgg(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "XMLAGG(" + strings.Join(argsSQL, ", ") + ")"
+		return "json_group_object(" + strings.Join(argsSQL, ", ") + ")"
 	})
 }
 
@@ -236,36 +176,6 @@ func PercentRank() *gooq.FuncExpr {
 	})
 }
 
-func PercentileCont(fraction any, orderBy ...gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(fraction).RenderWith(
-		func(rc *gooq.RenderContext, argsSQL []string) string {
-			return fmt.Sprintf(
-				"PERCENTILE_CONT(%s) WITHIN GROUP (ORDER BY %s)",
-				argsSQL[0], sqlgen.RenderExprList(rc, orderBy),
-			)
-		},
-	)
-}
-
-func PercentileDisc(fraction any, orderBy ...gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(fraction).RenderWith(
-		func(rc *gooq.RenderContext, argsSQL []string) string {
-			return fmt.Sprintf(
-				"PERCENTILE_DISC(%s) WITHIN GROUP (ORDER BY %s)",
-				argsSQL[0], sqlgen.RenderExprList(rc, orderBy),
-			)
-		},
-	)
-}
-
-func Mode(orderBy ...gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc().RenderWith(
-		func(rc *gooq.RenderContext, _ []string) string {
-			return "MODE() WITHIN GROUP (ORDER BY " + sqlgen.RenderExprList(rc, orderBy) + ")"
-		},
-	)
-}
-
 // GroupConcatOptions 是字符串聚合选项。
 type GroupConcatOptions struct {
 	// Field 是聚合字段（必填）。
@@ -274,8 +184,6 @@ type GroupConcatOptions struct {
 	Separator string
 	// Distinct 是否去重。
 	Distinct bool
-	// OrderBy 是组内排序，表达式自带方向（Field.Asc() 等）。
-	OrderBy []gooq.Expression
 }
 
 func Round(e gooq.Expression, decimals any) *gooq.FuncExpr {
@@ -284,14 +192,8 @@ func Round(e gooq.Expression, decimals any) *gooq.FuncExpr {
 	})
 }
 
-func IfNull(a, b gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(a, b).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return fmt.Sprintf("COALESCE(%s, %s)", argsSQL[0], argsSQL[1])
-	})
-}
-
-// Now 渲染 UTC 的 YYYY-MM-DD HH:MM:SS 文本。没有时区，也不是 MySQL 的会话时间。
-func Now() *gooq.FuncExpr {
+// CurrentTimestamp 渲染 UTC 的 YYYY-MM-DD HH:MM:SS 文本。没有时区，也不是 MySQL 的会话时间。
+func CurrentTimestamp() *gooq.FuncExpr {
 	return gooq.NewFunc().RenderWith(func(_ *gooq.RenderContext, _ []string) string {
 		return "CURRENT_TIMESTAMP"
 	})
@@ -324,48 +226,14 @@ func DateDiff(a, b gooq.Expression) *gooq.FuncExpr {
 	})
 }
 
-func dateFormat(format string) (string, error) {
-	var b strings.Builder
-	for i := 0; i < len(format); i++ {
-		if format[i] != '%' {
-			b.WriteByte(format[i])
-			continue
-		}
-		if i+1 >= len(format) {
-			return "", fmt.Errorf("gooq: DATE_FORMAT specifier %% is not supported by dialect %s", Dialect)
-		}
-		token := format[i : i+2]
-		i++
-		switch token {
-		case "%%":
-			b.WriteString("%%")
-		case "%Y", "%m", "%d", "%H", "%j", "%w":
-			b.WriteString(token)
-		case "%i":
-			b.WriteString("%M")
-		case "%s", "%S":
-			b.WriteString("%S")
-		default:
-			return "", fmt.Errorf("gooq: DATE_FORMAT specifier %s is not supported by dialect %s", token, Dialect)
-		}
-	}
-	return b.String(), nil
-}
-
-// DateFormat 使用 strftime；format 使用 MySQL 格式符，这里转换（%i → %M，%s/%S → %S）。
-func DateFormat(field gooq.Expression, format string) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(rc *gooq.RenderContext, argsSQL []string) string {
-		converted, err := dateFormat(format)
-		if err != nil {
-			rc.Fail(err)
-			return ""
-		}
-		return fmt.Sprintf("strftime(%s, %s)", sqlgen.QuoteLiteralStandard(converted), argsSQL[0])
+// Strftime 使用 SQLite 的 strftime，format 使用 strftime 格式符。
+func Strftime(format string, field gooq.Expression) *gooq.FuncExpr {
+	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
+		return fmt.Sprintf("strftime(%s, %s)", sqlgen.QuoteLiteralStandard(format), argsSQL[0])
 	})
 }
 
-// GroupConcat 渲染 GROUP_CONCAT。SQLite 不支持函数内 ORDER BY，OrderBy 被忽略。
-// DISTINCT 只能有一个参数；给了分隔符时渲染失败。
+// GroupConcat 渲染 GROUP_CONCAT。DISTINCT 只能有一个参数；给了分隔符时渲染失败。
 func GroupConcat(options GroupConcatOptions) *gooq.FuncExpr {
 	return gooq.NewFunc(options.Field).RenderWith(func(rc *gooq.RenderContext, argsSQL []string) string {
 		if options.Distinct && options.Separator != "" {

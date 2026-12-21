@@ -476,13 +476,13 @@ func TestPostgresLive(t *testing.T) {
 		}
 		words := newLiveTable("words", "id", "name", "score", "created_at")
 		queries := []gooq.Expression{
-			sqlpgsql.IfNull(words.Field("name"), gooq.Str("unknown")),
-			sqlpgsql.CurDate(),
+			sqlpgsql.Coalesce(words.Field("name"), gooq.Str("unknown")),
+			sqlpgsql.CurrentDate(),
 			sqlpgsql.DateAdd(words.Field("created_at"), 1, "DAY"),
 			sqlpgsql.DateDiff(words.Field("created_at"), sqlpgsql.Now()),
 			sqlpgsql.Round(words.Field("score"), 2),
-			sqlpgsql.GroupConcat(sqlpgsql.GroupConcatOptions{Field: words.Field("name"), Separator: "a'b"}),
-			sqlpgsql.GroupConcat(sqlpgsql.GroupConcatOptions{Field: words.Field("name"), Separator: `a\b`}),
+			sqlpgsql.StringAgg(sqlpgsql.StringAggOptions{Field: words.Field("name"), Separator: "a'b"}),
+			sqlpgsql.StringAgg(sqlpgsql.StringAggOptions{Field: words.Field("name"), Separator: `a\b`}),
 		}
 		for _, expr := range queries {
 			sqlText, args, err := dsl.Select(expr).From(words).ToSql(sqlpgsql.Spec{})

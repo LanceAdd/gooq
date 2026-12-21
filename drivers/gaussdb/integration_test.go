@@ -385,12 +385,12 @@ func TestGaussDBLive(t *testing.T) {
 		words := newGSTable("gooq_it_words", "id", "name", "score", "created_at")
 
 		queries := []gooq.Expression{
-			sqlgaussdb.IfNull(words.Field("name"), gooq.Str("unknown")),
-			sqlgaussdb.CurDate(),
+			sqlgaussdb.Coalesce(words.Field("name"), gooq.Str("unknown")),
+			sqlgaussdb.CurrentDate(),
 			sqlgaussdb.DateDiff(words.Field("created_at"), sqlgaussdb.Now()),
-			sqlgaussdb.DateFormat(words.Field("created_at"), "%Y-%m-%d"),
+			sqlgaussdb.ToChar(words.Field("created_at"), "YYYY-MM-DD"),
 			sqlgaussdb.Round(words.Field("score"), 2),
-			sqlgaussdb.GroupConcat(sqlgaussdb.GroupConcatOptions{Field: words.Field("name"), Separator: "|"}),
+			sqlgaussdb.StringAgg(sqlgaussdb.StringAggOptions{Field: words.Field("name"), Separator: "|"}),
 		}
 		for _, expr := range queries {
 			sqlText, args, err := dsl.Select(expr).From(words).ToSql(sqlgaussdb.Spec{})

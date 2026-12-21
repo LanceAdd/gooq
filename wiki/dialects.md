@@ -9,12 +9,12 @@
 | sqlite | `?` | `"` | LIMIT |
 | dm | `?` | `"` (uppercase) | LIMIT |
 
-Each database has its own package under `dialect/` (for example `dialect/mysql`, package `mysql`). Pass its `Spec` value to `ToSql` (`ToSql(mysql.Spec{})`) or to a driver; there is no global dialect registry. Every dialect package exports the `Dialect` name constant, its `Spec`, and its full function set. Dialect packages are independent and do not import each other.
+Each database has its own package under `dialect/` (for example `dialect/mysql`, package `mysql`). Pass its `Spec` value to `ToSql` (`ToSql(mysql.Spec{})`) or to a driver; there is no global dialect registry. Every dialect package exports the `Dialect` name constant, its `Spec`, and the functions its database supports, named after the database's own functions. Dialect packages are independent and do not import each other.
 
 ## Custom dialects
 
 - A custom dialect implements `DialectSpec` and passes the spec value to `ToSql` (or returns it from a custom `db.Driver`). A nil or unnamed spec fails with `dialect is required`.
-- `DialectSpec` covers statement shape: pagination, row locks, upsert, delete, multi-table `UPDATE` (`RenderUpdate`), and existence queries (`RenderExists`). Function SQL such as `DATE_FORMAT`, `GROUP_CONCAT`, `IFNULL`, `CURDATE`, `DATE_ADD`, `DATEDIFF`, `ROUND`, and `MEDIAN` is exported by each dialect package as ordinary functions, not on `DialectSpec`; SQLite does not export `Median`. SQLite upsert uses `ON CONFLICT`.
+- `DialectSpec` covers statement shape: pagination, row locks, upsert, delete, multi-table `UPDATE` (`RenderUpdate`), and existence queries (`RenderExists`). Function SQL such as `DATE_FORMAT`, `TO_CHAR`, `STRFTIME`, `GROUP_CONCAT`, `STRING_AGG`, `LISTAGG`, `IFNULL`, `NVL`, `DATE_ADD`, and `ROUND` is exported by each dialect package as ordinary functions named after the database's own functions, not on `DialectSpec`. SQLite upsert uses `ON CONFLICT`.
 - `ShareLock` returns the shared row lock clause, or an empty string when the dialect does not support it. `LockInShareMode` fails on a dialect that returns an empty clause unless `OmitLock` is true (SQLite ignores locks this way).
 - Optional capabilities are interfaces in package `gooq`; implement the methods a dialect supports:
   - `gooq.UpdateJoinsBeforeSet`: `UPDATE` writes `JOIN` before `SET`. The caller orders positional arguments as JOIN, SET, WHERE; numbered-placeholder dialects need not implement it.
@@ -40,9 +40,9 @@ Each database has its own package under `dialect/` (for example `dialect/mysql`,
   - Quotes identifiers in uppercase so they match names stored from unquoted DDL.
   - Upsert is `MERGE` and needs `OnConflictKey`; the conflict column must be in the insert list. `DoNothing` inserts only when the row is not matched.
   - There is no `RETURNING` and no `RELEASE SAVEPOINT`; a nested transaction commit keeps the savepoint, and the outer transaction or a later savepoint with the same name releases it.
-  - `Exists` renders `SELECT COUNT(*) FROM (subquery) WHERE ROWNUM = 1`. `GROUP_CONCAT` renders as `LISTAGG`, `DATE_FORMAT` as `TO_CHAR`, `IFNULL` as `NVL`, and `DATE_ADD` as `DATEADD`.
+  - `Exists` renders `SELECT COUNT(*) FROM (subquery) WHERE ROWNUM = 1`. Functions use `Nvl`, `ListAgg`, `ToChar`, `Sysdate`, `DateAdd(unit, count, date)`, and `DateDiff(unit, start, end)`.
   - `time.Time` is bound as a timestamp string; the zero time becomes `NULL`. An IANA timezone in the config becomes a minute offset, and an offset outside ±12 hours fails.
   - `DELETE` with `JOIN` and `UPDATE` with an outer join return an error. Identity columns are not marked `AutoIncrement`.
   - The `database/sql` driver name is `dm`. Link example: `dm:SYSDBA:SYSDBA001@tcp(127.0.0.1:5236)/SYSDBA`.
 - Schema-qualified tables render `schema.table.column` (alias shadows schema); gooq-gen fills schema for PG only (`current_schema()`).
-- PostgreSQL 16 can run `STRING_AGG(DISTINCT ...)`, `JSON_ARRAYAGG`, and `ANY_VALUE`.
+- PostgreSQL 16 can run `STRING_AGG(DISTINCT ...)`. JSON aggregation uses `JsonAgg` / `JsonObjectAgg` (`JSON_AGG` / `JSON_OBJECT_AGG`).

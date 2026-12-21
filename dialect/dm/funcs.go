@@ -44,51 +44,9 @@ func Max(field gooq.Expression) *gooq.FuncExpr {
 	})
 }
 
-func AnyValue(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "ANY_VALUE(" + strings.Join(argsSQL, ", ") + ")"
-	})
-}
-
 func ArrayAgg(field gooq.Expression) *gooq.FuncExpr {
 	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
 		return "ARRAY_AGG(" + strings.Join(argsSQL, ", ") + ")"
-	})
-}
-
-func BitAnd(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "BIT_AND(" + strings.Join(argsSQL, ", ") + ")"
-	})
-}
-
-func BitOr(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "BIT_OR(" + strings.Join(argsSQL, ", ") + ")"
-	})
-}
-
-func BitXor(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "BIT_XOR(" + strings.Join(argsSQL, ", ") + ")"
-	})
-}
-
-func BoolAnd(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "BOOL_AND(" + strings.Join(argsSQL, ", ") + ")"
-	})
-}
-
-func BoolOr(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "BOOL_OR(" + strings.Join(argsSQL, ", ") + ")"
-	})
-}
-
-func Every(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "EVERY(" + strings.Join(argsSQL, ", ") + ")"
 	})
 }
 
@@ -258,16 +216,8 @@ func PercentileDisc(fraction any, orderBy ...gooq.Expression) *gooq.FuncExpr {
 	)
 }
 
-func Mode(orderBy ...gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc().RenderWith(
-		func(rc *gooq.RenderContext, _ []string) string {
-			return "MODE() WITHIN GROUP (ORDER BY " + sqlgen.RenderExprList(rc, orderBy) + ")"
-		},
-	)
-}
-
-// GroupConcatOptions 是字符串聚合选项。
-type GroupConcatOptions struct {
+// ListAggOptions 是字符串聚合选项。
+type ListAggOptions struct {
 	// Field 是聚合字段（必填）。
 	Field gooq.Expression
 	// Separator 是分隔符（默认 ","）。
@@ -284,26 +234,26 @@ func Round(e gooq.Expression, decimals any) *gooq.FuncExpr {
 	})
 }
 
-func IfNull(a, b gooq.Expression) *gooq.FuncExpr {
+func Nvl(a, b gooq.Expression) *gooq.FuncExpr {
 	return gooq.NewFunc(a, b).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
 		return fmt.Sprintf("NVL(%s, %s)", argsSQL[0], argsSQL[1])
 	})
 }
 
-// Now 渲染数据库服务器的本地时间。
-func Now() *gooq.FuncExpr {
+// Sysdate 渲染数据库服务器的本地时间。
+func Sysdate() *gooq.FuncExpr {
 	return gooq.NewFunc().RenderWith(func(_ *gooq.RenderContext, _ []string) string {
 		return "SYSDATE"
 	})
 }
 
-func CurDate() *gooq.FuncExpr {
+func CurrentDate() *gooq.FuncExpr {
 	return gooq.NewFunc().RenderWith(func(_ *gooq.RenderContext, _ []string) string {
 		return "CURRENT_DATE"
 	})
 }
 
-func DateAdd(date gooq.Expression, count any, unit string) *gooq.FuncExpr {
+func DateAdd(unit string, count any, date gooq.Expression) *gooq.FuncExpr {
 	return gooq.NewFunc(date, count).RenderWith(func(rc *gooq.RenderContext, argsSQL []string) string {
 		canonical, err := sqlgen.CanonicalDateUnit(unit)
 		if err != nil {
@@ -314,20 +264,26 @@ func DateAdd(date gooq.Expression, count any, unit string) *gooq.FuncExpr {
 	})
 }
 
-// DateDiff 渲染两个日期相差的天数。达梦的 DATEDIFF 是后一个日期减去前一个。
-func DateDiff(a, b gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(a, b).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return fmt.Sprintf("DATEDIFF(DAY, %s, %s)", argsSQL[1], argsSQL[0])
+// DateDiff 渲染两个日期相差的 unit 数。达梦的 DATEDIFF 是 end 减去 start。
+func DateDiff(unit string, start, end gooq.Expression) *gooq.FuncExpr {
+	return gooq.NewFunc(start, end).RenderWith(func(rc *gooq.RenderContext, argsSQL []string) string {
+		canonical, err := sqlgen.CanonicalDateUnit(unit)
+		if err != nil {
+			rc.Fail(err)
+			return ""
+		}
+		return fmt.Sprintf("DATEDIFF(%s, %s, %s)", canonical, argsSQL[0], argsSQL[1])
 	})
 }
 
-func DateFormat(field gooq.Expression, format string) *gooq.FuncExpr {
+// ToChar 日期格式化，format 使用 TO_CHAR 模板（YYYY-MM-DD 等）。
+func ToChar(field gooq.Expression, format string) *gooq.FuncExpr {
 	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return fmt.Sprintf("TO_CHAR(%s, %s)", argsSQL[0], sqlgen.QuoteLiteralStandard(sqlgen.TOCharFormat(format)))
+		return fmt.Sprintf("TO_CHAR(%s, %s)", argsSQL[0], sqlgen.QuoteLiteralStandard(format))
 	})
 }
 
-func GroupConcat(options GroupConcatOptions) *gooq.FuncExpr {
+func ListAgg(options ListAggOptions) *gooq.FuncExpr {
 	return gooq.NewFunc(options.Field).RenderWith(func(rc *gooq.RenderContext, argsSQL []string) string {
 		separator := options.Separator
 		if separator == "" {

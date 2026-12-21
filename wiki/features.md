@@ -9,7 +9,7 @@
 - Grouping and ordering: `ROLLUP` / `CUBE` / `GROUPING SETS`, `HAVING`, `DISTINCT`, ordering by expression, and `LIMIT` / `OFFSET` / `Page`.
 - Row locks: `FOR UPDATE`, shared locks, `SKIP LOCKED`, and `NOWAIT` where the dialect supports them.
 - Expressions: arithmetic, `CASE`, `CAST`, bound `Raw` fragments, and custom `Expression` nodes.
-- Functions (`dialect/<db>`): string, math, date, aggregate, window, `FILTER`, `GROUP_CONCAT`, and `DATE_FORMAT`. Each database package exports its full function set (e.g. `mysql.Count`, `pgsql.DateFormat`); SQLite does not export `Median`.
+- Functions (`dialect/<db>`): string, math, date, aggregate, window, `FILTER`, `GROUP_CONCAT`, and date formatting. Each database package exports the functions its database supports, named after the database's own functions (e.g. `mysql.Count`, `mysql.DateFormat`, `pgsql.ToChar`, `pgsql.StringAgg`, `dm.ListAgg`, `sqlite.Strftime`).
 
 **DML**
 - INSERT: positional values, generated records, batch chunks, and `INSERT ... SELECT`.
