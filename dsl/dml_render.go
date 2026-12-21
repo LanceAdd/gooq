@@ -54,7 +54,7 @@ func (b *DMLBuilder) ToSql(spec gooq.DialectSpec) (string, []any, error) {
 	case dmlDelete:
 		sql, args, err = b.renderDelete(rc)
 	default:
-		return "", nil, fmt.Errorf("gooq: unknown dml kind %d", b.kind)
+		return "", nil, fmt.Errorf("gooq: unknown dml kind %s", b.kind)
 	}
 	if err != nil {
 		return "", nil, err
@@ -434,7 +434,7 @@ func (b *DMLBuilder) renderWhere(rc *gooq.RenderContext) string {
 		parts = append(parts, tenant)
 	}
 	for _, j := range b.joins {
-		if !joinSoftDeleteInWhere(j.joinType) {
+		if !joinSoftDeleteInWhere(j.kind) {
 			continue
 		}
 		if tenant := tenantPredicate(rc, j.table); tenant != "" {
@@ -467,11 +467,11 @@ func renderSetValue(rc *gooq.RenderContext, cv columnValue) string {
 func (b *DMLBuilder) joinRenders(rc *gooq.RenderContext) []gooq.JoinRender {
 	out := make([]gooq.JoinRender, 0, len(b.joins))
 	for _, j := range b.joins {
-		keyword := joinKeywordSQL(rc, joinKeyword[j.joinType])
+		rejectLateralJoin(rc, j.kind)
 		out = append(out, gooq.JoinRender{
-			Keyword: keyword,
-			Table:   renderTableName(rc, j.table),
-			On:      b.renderJoinCond(rc, j),
+			Kind:  j.kind,
+			Table: renderTableName(rc, j.table),
+			On:    b.renderJoinCond(rc, j),
 		})
 	}
 	return out
@@ -485,7 +485,7 @@ func (b *DMLBuilder) renderJoinCond(rc *gooq.RenderContext, j *joinClause) strin
 			ons = append(ons, parenthesizeSQL(onSQL))
 		}
 	}
-	if !joinSoftDeleteInWhere(j.joinType) {
+	if !joinSoftDeleteInWhere(j.kind) {
 		if tenant := tenantPredicate(rc, j.table); tenant != "" {
 			ons = append(ons, tenant)
 		}

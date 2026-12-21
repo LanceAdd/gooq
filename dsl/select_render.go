@@ -41,33 +41,20 @@ func (b *SelectBuilder) ToSql(spec gooq.DialectSpec) (string, []any, error) {
 	return sql, rc.Args(), nil
 }
 
-func groupExtKeyword(k groupExtKind) string {
-	switch k {
-	case groupExtRollup:
-		return gooq.GroupRollup
-	case groupExtCube:
-		return gooq.GroupCube
-	case groupExtGroupingSets:
-		return gooq.GroupGroupingSets
-	default:
-		return ""
-	}
-}
-
 func (b *SelectBuilder) renderGroupExt(rc *gooq.RenderContext) string {
-	if b.groupExt == groupExtNone {
+	if b.groupExt == "" {
 		return ""
 	}
 	spec := rc.Spec()
 	if spec == nil {
 		return ""
 	}
-	if err := spec.SupportsGroup(groupExtKeyword(b.groupExt)); err != nil {
+	if err := spec.SupportsGroup(b.groupExt); err != nil {
 		rc.Fail(err)
 		return ""
 	}
 	switch b.groupExt {
-	case groupExtRollup, groupExtCube:
+	case gooq.GroupRollup, gooq.GroupCube:
 		var flat []string
 		for _, set := range b.groupExtSets {
 			for _, f := range set {
@@ -75,8 +62,8 @@ func (b *SelectBuilder) renderGroupExt(rc *gooq.RenderContext) string {
 				flat = append(flat, groupSQL)
 			}
 		}
-		return groupExtKeyword(b.groupExt) + "(" + strings.Join(flat, ", ") + ")"
-	case groupExtGroupingSets:
+		return b.groupExt + "(" + strings.Join(flat, ", ") + ")"
+	case gooq.GroupGroupingSets:
 		var setParts []string
 		for _, set := range b.groupExtSets {
 			var fields []string
@@ -86,7 +73,7 @@ func (b *SelectBuilder) renderGroupExt(rc *gooq.RenderContext) string {
 			}
 			setParts = append(setParts, "("+strings.Join(fields, ", ")+")")
 		}
-		return "GROUPING SETS(" + strings.Join(setParts, ", ") + ")"
+		return b.groupExt + "(" + strings.Join(setParts, ", ") + ")"
 	default:
 		return ""
 	}
@@ -139,9 +126,9 @@ func (b *SelectBuilder) renderSelect(rc *gooq.RenderContext) string {
 	sql.WriteString(" FROM ")
 	sql.WriteString(renderTableName(rc, b.from))
 	for _, j := range b.joins {
-		keyword := joinKeywordSQL(rc, joinKeyword[j.joinType])
+		rejectLateralJoin(rc, j.kind)
 		sql.WriteString(" ")
-		sql.WriteString(keyword)
+		sql.WriteString(j.kind.Keyword())
 		sql.WriteString(" ")
 		sql.WriteString(renderTableName(rc, j.table))
 		var ons []string
@@ -151,7 +138,7 @@ func (b *SelectBuilder) renderSelect(rc *gooq.RenderContext) string {
 				ons = append(ons, parenthesizeSQL(onSQL))
 			}
 		}
-		if !joinSoftDeleteInWhere(j.joinType) {
+		if !joinSoftDeleteInWhere(j.kind) {
 			if soft := b.softDeleteSQL(rc, j.table); soft != "" {
 				ons = append(ons, soft)
 			}
@@ -168,13 +155,13 @@ func (b *SelectBuilder) renderSelect(rc *gooq.RenderContext) string {
 		sql.WriteString(" WHERE ")
 		sql.WriteString(where)
 	}
-	if len(b.groupBy) > 0 || b.groupExt != groupExtNone {
+	if len(b.groupBy) > 0 || b.groupExt != "" {
 		var groups []string
 		for _, g := range b.groupBy {
 			groupSQL := rc.Render(g)
 			groups = append(groups, groupSQL)
 		}
-		if b.groupExt == groupExtRollup && rc.Spec() != nil && rc.Spec().RollupWith() {
+		if b.groupExt == gooq.GroupRollup && rc.Spec() != nil && rc.Spec().RollupWith() {
 			for _, set := range b.groupExtSets {
 				for _, f := range set {
 					groupSQL := rc.Render(f)
@@ -186,7 +173,7 @@ func (b *SelectBuilder) renderSelect(rc *gooq.RenderContext) string {
 			sql.WriteString(" WITH ROLLUP")
 		} else {
 			// 其余方言括号语法：ROLLUP(a,b) / CUBE(a,b) / GROUPING SETS((a),(b))。
-			if b.groupExt != groupExtNone {
+			if b.groupExt != "" {
 				groups = append(groups, b.renderGroupExt(rc))
 			}
 			sql.WriteString(" GROUP BY ")
@@ -210,7 +197,7 @@ func (b *SelectBuilder) renderSelect(rc *gooq.RenderContext) string {
 	for _, so := range b.setOps {
 		subSQL := so.query.renderSelect(rc)
 		sql.WriteString(" ")
-		sql.WriteString(setOpKeyword[so.op])
+		sql.WriteString(string(so.op))
 		sql.WriteString(" ")
 		sql.WriteString(subSQL)
 	}
@@ -232,7 +219,7 @@ func (b *SelectBuilder) renderSelect(rc *gooq.RenderContext) string {
 
 func (b *SelectBuilder) writeLock(rc *gooq.RenderContext, sql *strings.Builder) {
 	if b.lock == lockNone {
-		if b.lockWait != 0 {
+		if b.lockWait != "" {
 			rc.Fail(fmt.Errorf("gooq: %s requires LockForUpdate or LockInShareMode", gooq.RowLockWaitSQL(b.lockWait)))
 		}
 		return
@@ -241,7 +228,7 @@ func (b *SelectBuilder) writeLock(rc *gooq.RenderContext, sql *strings.Builder) 
 	if spec == nil {
 		return
 	}
-	if b.lockWait == 0 {
+	if b.lockWait == "" {
 		if spec.OmitLock() {
 			return
 		}
@@ -282,7 +269,7 @@ func (b *SelectBuilder) lockKeyword(rc *gooq.RenderContext, spec gooq.DialectSpe
 		}
 		return clause, true
 	}
-	return "FOR UPDATE", true
+	return string(lockForUpdate), true
 }
 
 // renderWhere 渲染 WHERE 条件（含 FROM 与内连接的软删除自动条件）。
@@ -301,7 +288,7 @@ func (b *SelectBuilder) renderWhere(rc *gooq.RenderContext) string {
 		parts = append(parts, tenant)
 	}
 	for _, j := range b.joins {
-		if !joinSoftDeleteInWhere(j.joinType) {
+		if !joinSoftDeleteInWhere(j.kind) {
 			continue
 		}
 		if soft := b.softDeleteSQL(rc, j.table); soft != "" {

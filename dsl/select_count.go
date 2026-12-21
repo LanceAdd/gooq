@@ -9,7 +9,7 @@ import (
 // countWrapped 为 true 时，计数和存在性判断都要把原查询套成子查询。
 // 普通查询直接改选择列表会丢掉 DISTINCT、分组或集合操作的结果行。
 func (b *SelectBuilder) countWrapped() bool {
-	return b.distinct || len(b.groupBy) > 0 || b.groupExt != groupExtNone || len(b.setOps) > 0
+	return b.distinct || len(b.groupBy) > 0 || b.groupExt != "" || len(b.setOps) > 0
 }
 
 // unbounded 复制查询并去掉分页和排序。原查询链不变。

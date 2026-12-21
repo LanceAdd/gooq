@@ -11,22 +11,20 @@ const (
 
 // RowLockWait 是行锁的等待策略。零值表示数据库默认的等待。
 // 方言实现 RenderRowLockWait 才支持。没实现时 ToSql 失败，不把子句丢掉。
-type RowLockWait int
+type RowLockWait string
 
 const (
 	// RowLockSkipLocked 跳过已被锁住的行。
-	RowLockSkipLocked RowLockWait = iota + 1
+	RowLockSkipLocked RowLockWait = "SKIP LOCKED"
 	// RowLockNoWait 遇到锁立刻失败，不等待。
-	RowLockNoWait
+	RowLockNoWait RowLockWait = "NOWAIT"
 )
 
 // RowLockWaitSQL 返回等待策略的 SQL 关键字。
 func RowLockWaitSQL(wait RowLockWait) string {
 	switch wait {
-	case RowLockSkipLocked:
-		return "SKIP LOCKED"
-	case RowLockNoWait:
-		return "NOWAIT"
+	case RowLockSkipLocked, RowLockNoWait:
+		return string(wait)
 	default:
 		return ""
 	}
@@ -62,10 +60,53 @@ type TableLikeRenderer interface {
 	RenderCreateTableLike(rc *RenderContext, template, target string) (string, error)
 }
 
-// JoinRender 是已经渲染好的一个连接，供 DELETE 按方言组装。
+// JoinKind 是连接类型。
+type JoinKind string
+
+const (
+	JoinLeft         JoinKind = "LEFT JOIN"
+	JoinRight        JoinKind = "RIGHT JOIN"
+	JoinInner        JoinKind = "INNER JOIN"
+	JoinFull         JoinKind = "FULL JOIN"
+	JoinLeftLateral  JoinKind = "LEFT JOIN LATERAL"
+	JoinInnerLateral JoinKind = "INNER JOIN LATERAL"
+	JoinCrossLateral JoinKind = "CROSS JOIN LATERAL"
+)
+
+// Keyword 返回连接的 SQL 关键字。
+func (k JoinKind) Keyword() string {
+	switch k {
+	case JoinLeft, JoinRight, JoinInner, JoinFull, JoinLeftLateral, JoinInnerLateral, JoinCrossLateral:
+		return string(k)
+	default:
+		return ""
+	}
+}
+
+// IsOuter 表示是否为外连接。
+func (k JoinKind) IsOuter() bool {
+	switch k {
+	case JoinLeft, JoinRight, JoinFull, JoinLeftLateral:
+		return true
+	default:
+		return false
+	}
+}
+
+// IsLateral 表示是否为 LATERAL 连接。
+func (k JoinKind) IsLateral() bool {
+	switch k {
+	case JoinLeftLateral, JoinInnerLateral, JoinCrossLateral:
+		return true
+	default:
+		return false
+	}
+}
+
+// JoinRender 是已经渲染好的一个连接，供 DELETE 和 UPDATE 按方言组装。
 type JoinRender struct {
-	// Keyword 是连接关键字，例如 LEFT JOIN。
-	Keyword string
+	// Kind 是连接类型。
+	Kind JoinKind
 	// Table 是带别名的表或派生表。
 	Table string
 	// On 是连接条件，不含 ON 关键字。空字符串表示没有条件。

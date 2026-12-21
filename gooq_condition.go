@@ -14,12 +14,12 @@ type Condition interface {
 	Not() Condition
 }
 
-type groupOp int
+type groupOp string
 
 const (
-	groupAnd groupOp = iota
-	groupOr
-	groupNot
+	groupAnd groupOp = "AND"
+	groupOr  groupOp = "OR"
+	groupNot groupOp = "NOT"
 )
 
 type groupCondition struct {
@@ -145,7 +145,7 @@ func (c *exprCondition) Render(rc *RenderContext) string {
 	case opIsNotNull:
 		return leftSQL + " IS NOT NULL"
 	default:
-		operator := opStrings[c.op]
+		operator := string(c.op)
 		if expr, ok := c.value.(Expression); ok {
 			return fmt.Sprintf(`%s %s %s`, leftSQL, operator, rc.Render(expr))
 		}

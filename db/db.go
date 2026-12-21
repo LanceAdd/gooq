@@ -25,15 +25,15 @@ const (
 )
 
 // Route 把后续操作固定到一个连接池。
-type Route int
+type Route string
 
 const (
 	// RouteAuto 有从库时读取走从库，写入走主库。
-	RouteAuto Route = iota
+	RouteAuto Route = "auto"
 	// RouteMaster 把操作发到主库。
-	RouteMaster
+	RouteMaster Route = "master"
 	// RouteSlave 把操作发到从库。没有从库时用主库。
-	RouteSlave
+	RouteSlave Route = "slave"
 )
 
 // Config 是一个连接节点。Role 为空时视为主库。Weight 小于等于 0 时按 1 计。
@@ -111,7 +111,7 @@ func openGroup(group string, configs []Config) (*DB, error) {
 	if len(configs) == 0 {
 		return nil, fmt.Errorf("gooq: empty database configuration for group %q", group)
 	}
-	database := &DB{group: group, scope: &txScope{}}
+	database := &DB{group: group, scope: &txScope{}, route: RouteAuto}
 	for _, cfg := range configs {
 		opened, drv, err := openNode(cfg)
 		if err != nil {

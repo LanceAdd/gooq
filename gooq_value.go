@@ -1,15 +1,15 @@
 package gooq
 
 // ValueState 记录生成模型的列是否被设置。
-type ValueState uint8
+type ValueState string
 
 const (
 	// ValueUnset 表示列不进 SQL 语句。
-	ValueUnset ValueState = iota
+	ValueUnset ValueState = ""
 	// ValueSet 表示列会写入，零值也写。
-	ValueSet
+	ValueSet ValueState = "set"
 	// ValueNull 表示列写成 SQL NULL。
-	ValueNull
+	ValueNull ValueState = "null"
 )
 
 // Assignment 是模型 setter 产生的一列。

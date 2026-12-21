@@ -133,10 +133,7 @@ func RenderUpdateBase(target, sets, where string) string {
 
 func JoinsHaveOuter(joins []gooq.JoinRender) bool {
 	for _, join := range joins {
-		switch {
-		case strings.HasPrefix(join.Keyword, "LEFT"),
-			strings.HasPrefix(join.Keyword, "RIGHT"),
-			strings.HasPrefix(join.Keyword, "FULL"):
+		if join.Kind.IsOuter() {
 			return true
 		}
 	}
@@ -177,7 +174,7 @@ func SortedMapKeys(values map[string]any) []string {
 func RenderRowLockWait(dialect gooq.Dialect, wait gooq.RowLockWait) (string, error) {
 	sqlText := gooq.RowLockWaitSQL(wait)
 	if sqlText == "" {
-		return "", fmt.Errorf("gooq: row lock wait %d is not supported by dialect %s", wait, dialect)
+		return "", fmt.Errorf("gooq: row lock wait %q is not supported by dialect %s", string(wait), dialect)
 	}
 	return sqlText, nil
 }

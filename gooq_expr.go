@@ -83,21 +83,14 @@ func (e *caseExpr) SubExpressions() []Expression {
 	return subs
 }
 
-type arithOp int
+type arithOp string
 
 const (
-	arithAdd arithOp = iota
-	arithSub
-	arithMul
-	arithDiv
+	arithAdd arithOp = "+"
+	arithSub arithOp = "-"
+	arithMul arithOp = "*"
+	arithDiv arithOp = "/"
 )
-
-var arithOperator = map[arithOp]string{
-	arithAdd: "+",
-	arithSub: "-",
-	arithMul: "*",
-	arithDiv: "/",
-}
 
 type arithExpr struct {
 	op          arithOp
@@ -107,7 +100,7 @@ type arithExpr struct {
 func (a *arithExpr) Render(rc *RenderContext) string {
 	return fmt.Sprintf(
 		"(%s %s %s)",
-		rc.RenderValue(a.left), arithOperator[a.op], rc.RenderValue(a.right),
+		rc.RenderValue(a.left), string(a.op), rc.RenderValue(a.right),
 	)
 }
 

@@ -124,7 +124,7 @@ func deleteTargetAlias(target string) string {
 func renderJoined(joins []gooq.JoinRender) string {
 	parts := make([]string, 0, len(joins))
 	for _, join := range joins {
-		part := join.Keyword + " " + join.Table
+		part := join.Kind.Keyword() + " " + join.Table
 		if join.On != "" {
 			part += " ON " + join.On
 		}

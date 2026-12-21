@@ -2,7 +2,6 @@ package dsl
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/lanceadd/gooq"
 )
@@ -11,16 +10,14 @@ func parenthesizeSQL(sql string) string {
 	return "(" + sql + ")"
 }
 
-func joinKeywordSQL(rc *gooq.RenderContext, keyword string) string {
+func rejectLateralJoin(rc *gooq.RenderContext, kind gooq.JoinKind) {
 	spec := rc.Spec()
 	if spec == nil {
-		return keyword
+		return
 	}
-	if rejecter, ok := spec.(gooq.RejectLateralJoin); ok && rejecter.RejectLateralJoin() &&
-		strings.Contains(keyword, "LATERAL") {
+	if rejecter, ok := spec.(gooq.RejectLateralJoin); ok && rejecter.RejectLateralJoin() && kind.IsLateral() {
 		rc.Fail(fmt.Errorf("gooq: LATERAL join is not supported by dialect %s", rc.Dialect()))
 	}
-	return keyword
 }
 
 // renderTableName 渲染表或派生表（表名 + 别名）；SelectBuilder 与 DMLBuilder 共用。

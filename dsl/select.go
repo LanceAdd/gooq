@@ -7,57 +7,28 @@ import (
 	"github.com/lanceadd/gooq/db"
 )
 
-type lockMode int
+type lockMode string
 
 const (
-	lockNone lockMode = iota
-	lockForUpdate
-	lockInShareMode
+	lockNone        lockMode = ""
+	lockForUpdate   lockMode = "FOR UPDATE"
+	lockInShareMode lockMode = "LOCK IN SHARE MODE"
 )
-
-type joinType int
-
-const (
-	joinLeft joinType = iota
-	joinRight
-	joinInner
-	joinFull
-	joinLeftLateral
-	joinInnerLateral
-	joinCrossLateral
-)
-
-var joinKeyword = map[joinType]string{
-	joinLeft:         "LEFT JOIN",
-	joinRight:        "RIGHT JOIN",
-	joinInner:        "INNER JOIN",
-	joinFull:         "FULL JOIN",
-	joinLeftLateral:  "LEFT JOIN LATERAL",
-	joinInnerLateral: "INNER JOIN LATERAL",
-	joinCrossLateral: "CROSS JOIN LATERAL",
-}
 
 type joinClause struct {
-	joinType joinType
-	table    gooq.Table
-	on       []gooq.Expression
+	kind  gooq.JoinKind
+	table gooq.Table
+	on    []gooq.Expression
 }
 
-type setOp int
+type setOp string
 
 const (
-	setUnionAll setOp = iota
-	setUnion
-	setIntersect
-	setExcept
+	setUnionAll  setOp = "UNION ALL"
+	setUnion     setOp = "UNION"
+	setIntersect setOp = "INTERSECT"
+	setExcept    setOp = "EXCEPT"
 )
-
-var setOpKeyword = map[setOp]string{
-	setUnionAll:  "UNION ALL",
-	setUnion:     "UNION",
-	setIntersect: "INTERSECT",
-	setExcept:    "EXCEPT",
-}
 
 type setOpClause struct {
 	op    setOp
@@ -69,22 +40,13 @@ type cteClause struct {
 	query *SelectBuilder
 }
 
-type groupExtKind int
-
-const (
-	groupExtNone groupExtKind = iota
-	groupExtRollup
-	groupExtCube
-	groupExtGroupingSets
-)
-
 type SelectBuilder struct {
 	fields        []gooq.Expression
 	from          gooq.Table
 	joins         []*joinClause
 	conditions    []gooq.Expression // 默认 AND。
 	groupBy       []gooq.Expression
-	groupExt      groupExtKind
+	groupExt      string
 	groupExtSets  [][]gooq.Expression // 扩展分组字段（ROLLUP/CUBE 单组；GROUPING SETS 每组一个列表）。
 	having        []gooq.Expression
 	orderBy       []gooq.Expression
@@ -283,19 +245,19 @@ func (b *SelectBuilder) Group(fields ...any) *SelectBuilder {
 }
 
 func (b *SelectBuilder) GroupRollup(fields ...any) *SelectBuilder {
-	return b.setGroupExt(groupExtRollup, [][]gooq.Expression{toExpressions(fields)})
+	return b.setGroupExt(gooq.GroupRollup, [][]gooq.Expression{toExpressions(fields)})
 }
 
 func (b *SelectBuilder) GroupCube(fields ...any) *SelectBuilder {
-	return b.setGroupExt(groupExtCube, [][]gooq.Expression{toExpressions(fields)})
+	return b.setGroupExt(gooq.GroupCube, [][]gooq.Expression{toExpressions(fields)})
 }
 
 func (b *SelectBuilder) GroupingSets(sets ...[]gooq.Expression) *SelectBuilder {
-	return b.setGroupExt(groupExtGroupingSets, sets)
+	return b.setGroupExt(gooq.GroupGroupingSets, sets)
 }
 
-func (b *SelectBuilder) setGroupExt(kind groupExtKind, sets [][]gooq.Expression) *SelectBuilder {
-	if b.groupExt != groupExtNone {
+func (b *SelectBuilder) setGroupExt(kind string, sets [][]gooq.Expression) *SelectBuilder {
+	if b.groupExt != "" {
 		b.buildErr = fmt.Errorf("gooq: GROUP BY extension is already set")
 		return b
 	}
@@ -415,35 +377,35 @@ func (b *SelectBuilder) ShardBy(value any) *SelectBuilder {
 }
 
 func (b *SelectBuilder) LeftJoin(t gooq.Table) *JoinBuilder[*SelectBuilder] {
-	return b.addJoin(joinLeft, t)
+	return b.addJoin(gooq.JoinLeft, t)
 }
 
 func (b *SelectBuilder) RightJoin(t gooq.Table) *JoinBuilder[*SelectBuilder] {
-	return b.addJoin(joinRight, t)
+	return b.addJoin(gooq.JoinRight, t)
 }
 
 func (b *SelectBuilder) InnerJoin(t gooq.Table) *JoinBuilder[*SelectBuilder] {
-	return b.addJoin(joinInner, t)
+	return b.addJoin(gooq.JoinInner, t)
 }
 
 func (b *SelectBuilder) FullJoin(t gooq.Table) *JoinBuilder[*SelectBuilder] {
-	return b.addJoin(joinFull, t)
+	return b.addJoin(gooq.JoinFull, t)
 }
 
 func (b *SelectBuilder) LeftJoinLateral(t gooq.Table) *JoinBuilder[*SelectBuilder] {
-	return b.addJoin(joinLeftLateral, t)
+	return b.addJoin(gooq.JoinLeftLateral, t)
 }
 
 func (b *SelectBuilder) InnerJoinLateral(t gooq.Table) *JoinBuilder[*SelectBuilder] {
-	return b.addJoin(joinInnerLateral, t)
+	return b.addJoin(gooq.JoinInnerLateral, t)
 }
 
 func (b *SelectBuilder) CrossJoinLateral(t gooq.Table) *SelectBuilder {
-	return b.addJoin(joinCrossLateral, t).parent
+	return b.addJoin(gooq.JoinCrossLateral, t).parent
 }
 
-func (b *SelectBuilder) addJoin(joinType joinType, t gooq.Table) *JoinBuilder[*SelectBuilder] {
-	clause := &joinClause{joinType: joinType, table: t}
+func (b *SelectBuilder) addJoin(kind gooq.JoinKind, t gooq.Table) *JoinBuilder[*SelectBuilder] {
+	clause := &joinClause{kind: kind, table: t}
 	b.joins = append(b.joins, clause)
 	return &JoinBuilder[*SelectBuilder]{parent: b, clause: clause}
 }

@@ -127,22 +127,22 @@ func (e *orderDirExpr) SubExpressions() []Expression {
 	return []Expression{e.expr}
 }
 
-type opType int
+type opType string
 
 const (
-	opEq opType = iota
-	opNe
-	opGt
-	opGte
-	opLt
-	opLte
-	opLike
-	opNotLike
-	opIn
-	opNotIn
-	opBetween
-	opIsNull
-	opIsNotNull
+	opEq        opType = "="
+	opNe        opType = "!="
+	opGt        opType = ">"
+	opGte       opType = ">="
+	opLt        opType = "<"
+	opLte       opType = "<="
+	opLike      opType = "LIKE"
+	opNotLike   opType = "NOT LIKE"
+	opIn        opType = "IN"
+	opNotIn     opType = "NOT IN"
+	opBetween   opType = "BETWEEN"
+	opIsNull    opType = "IS NULL"
+	opIsNotNull opType = "IS NOT NULL"
 )
 
 type fieldCondition struct {
@@ -184,11 +184,7 @@ func (c *fieldCondition) Render(rc *RenderContext) string {
 	case opIn, opNotIn:
 		if c.subquery != nil {
 			// 子查询渲染自带括号，此处不再包裹。
-			keyword := "IN"
-			if c.op == opNotIn {
-				keyword = "NOT IN"
-			}
-			return fmt.Sprintf(`%s %s %s`, fieldSQL, keyword, c.subquery.Render(rc))
+			return fmt.Sprintf(`%s %s %s`, fieldSQL, string(c.op), c.subquery.Render(rc))
 		}
 		if len(c.values) == 0 {
 			return ""
@@ -197,32 +193,17 @@ func (c *fieldCondition) Render(rc *RenderContext) string {
 		for i, v := range c.values {
 			placeholders[i] = rc.AddArg(v)
 		}
-		keyword := "IN"
-		if c.op == opNotIn {
-			keyword = "NOT IN"
-		}
-		return fmt.Sprintf(`%s %s (%s)`, fieldSQL, keyword, strings.Join(placeholders, ", "))
+		return fmt.Sprintf(`%s %s (%s)`, fieldSQL, string(c.op), strings.Join(placeholders, ", "))
 	case opBetween:
 		return fmt.Sprintf(`%s BETWEEN %s AND %s`, fieldSQL, rc.RenderValue(c.values[0]), rc.RenderValue(c.values[1]))
 	default:
-		operator := opStrings[c.op]
+		operator := string(c.op)
 		// 值为表达式（字段/函数/子查询）时渲染为 SQL 片段而非参数（如 u.id = o.user_id）。
 		if expr, ok := c.value.(Expression); ok {
 			return fmt.Sprintf(`%s %s %s`, fieldSQL, operator, rc.Render(expr))
 		}
 		return fmt.Sprintf(`%s %s %s`, fieldSQL, operator, rc.AddArg(c.value))
 	}
-}
-
-var opStrings = map[opType]string{
-	opEq:      "=",
-	opNe:      "!=",
-	opGt:      ">",
-	opGte:     ">=",
-	opLt:      "<",
-	opLte:     "<=",
-	opLike:    "LIKE",
-	opNotLike: "NOT LIKE",
 }
 
 func buildFieldCondition(field Field[any], op opType, value any) *fieldCondition {

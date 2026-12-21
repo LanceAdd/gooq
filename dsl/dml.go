@@ -8,13 +8,13 @@ import (
 	"github.com/lanceadd/gooq/db"
 )
 
-type dmlKind int
+type dmlKind string
 
 const (
-	dmlInsert dmlKind = iota
-	dmlInsertFrom
-	dmlUpdate
-	dmlDelete
+	dmlInsert     dmlKind = "insert"
+	dmlInsertFrom dmlKind = "insert_from"
+	dmlUpdate     dmlKind = "update"
+	dmlDelete     dmlKind = "delete"
 )
 
 type upsertClause struct {
@@ -242,23 +242,23 @@ func (b *DMLBuilder) Where(conditions ...gooq.Expression) *DMLBuilder {
 }
 
 func (b *DMLBuilder) LeftJoin(t gooq.Table) *JoinBuilder[*DMLBuilder] {
-	return b.addJoin(joinLeft, t)
+	return b.addJoin(gooq.JoinLeft, t)
 }
 
 func (b *DMLBuilder) RightJoin(t gooq.Table) *JoinBuilder[*DMLBuilder] {
-	return b.addJoin(joinRight, t)
+	return b.addJoin(gooq.JoinRight, t)
 }
 
 func (b *DMLBuilder) InnerJoin(t gooq.Table) *JoinBuilder[*DMLBuilder] {
-	return b.addJoin(joinInner, t)
+	return b.addJoin(gooq.JoinInner, t)
 }
 
 func (b *DMLBuilder) FullJoin(t gooq.Table) *JoinBuilder[*DMLBuilder] {
-	return b.addJoin(joinFull, t)
+	return b.addJoin(gooq.JoinFull, t)
 }
 
-func (b *DMLBuilder) addJoin(joinType joinType, t gooq.Table) *JoinBuilder[*DMLBuilder] {
-	clause := &joinClause{joinType: joinType, table: t}
+func (b *DMLBuilder) addJoin(kind gooq.JoinKind, t gooq.Table) *JoinBuilder[*DMLBuilder] {
+	clause := &joinClause{kind: kind, table: t}
 	b.joins = append(b.joins, clause)
 	return &JoinBuilder[*DMLBuilder]{parent: b, clause: clause}
 }

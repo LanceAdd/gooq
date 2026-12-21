@@ -8,9 +8,9 @@ import (
 )
 
 // joinSoftDeleteInWhere 为 true 时，软删谓词写进 WHERE。外连接写进该 JOIN 的 ON。
-func joinSoftDeleteInWhere(kind joinType) bool {
+func joinSoftDeleteInWhere(kind gooq.JoinKind) bool {
 	switch kind {
-	case joinInner, joinInnerLateral, joinCrossLateral:
+	case gooq.JoinInner, gooq.JoinInnerLateral, gooq.JoinCrossLateral:
 		return true
 	default:
 		return false

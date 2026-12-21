@@ -117,8 +117,8 @@ func checkTenantJoins(rc *gooq.RenderContext, main gooq.Table, joins []*joinClau
 	var blocked string
 	for _, j := range joins {
 		names = appendTenantName(names, j.table)
-		if blocked == "" && (j.joinType == joinRight || j.joinType == joinFull) {
-			blocked = joinKeyword[j.joinType]
+		if blocked == "" && (j.kind == gooq.JoinRight || j.kind == gooq.JoinFull) {
+			blocked = j.kind.Keyword()
 		}
 	}
 	if len(names) == 0 || blocked == "" {
