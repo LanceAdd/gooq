@@ -220,7 +220,7 @@ func (b *SelectBuilder) renderSelect(rc *gooq.RenderContext) string {
 func (b *SelectBuilder) writeLock(rc *gooq.RenderContext, sql *strings.Builder) {
 	if b.lock == lockNone {
 		if b.lockWait != "" {
-			rc.Fail(fmt.Errorf("gooq: %s requires LockForUpdate or LockInShareMode", gooq.RowLockWaitSQL(b.lockWait)))
+			rc.Fail(fmt.Errorf("gooq: %s requires LockForUpdate or LockInShareMode", b.lockWait.Keyword()))
 		}
 		return
 	}
@@ -241,7 +241,7 @@ func (b *SelectBuilder) writeLock(rc *gooq.RenderContext, sql *strings.Builder) 
 	}
 	renderer, ok := spec.(gooq.RenderRowLockWait)
 	if !ok {
-		rc.Fail(fmt.Errorf("gooq: %s is not supported by dialect %s", gooq.RowLockWaitSQL(b.lockWait), rc.Dialect()))
+		rc.Fail(fmt.Errorf("gooq: %s is not supported by dialect %s", b.lockWait.Keyword(), rc.Dialect()))
 		return
 	}
 	clause, err := renderer.RenderRowLockWait(b.lockWait)
@@ -250,7 +250,7 @@ func (b *SelectBuilder) writeLock(rc *gooq.RenderContext, sql *strings.Builder) 
 		return
 	}
 	if clause == "" {
-		rc.Fail(fmt.Errorf("gooq: %s is not supported by dialect %s", gooq.RowLockWaitSQL(b.lockWait), rc.Dialect()))
+		rc.Fail(fmt.Errorf("gooq: %s is not supported by dialect %s", b.lockWait.Keyword(), rc.Dialect()))
 		return
 	}
 	keyword, ok := b.lockKeyword(rc, spec)

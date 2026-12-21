@@ -160,7 +160,7 @@ func SortedMapKeys(values map[string]any) []string {
 }
 
 func RenderRowLockWait(dialect gooq.Dialect, wait gooq.RowLockWait) (string, error) {
-	sqlText := gooq.RowLockWaitSQL(wait)
+	sqlText := wait.Keyword()
 	if sqlText == "" {
 		return "", fmt.Errorf("gooq: row lock wait %q is not supported by dialect %s", string(wait), dialect)
 	}

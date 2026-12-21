@@ -20,11 +20,11 @@ const (
 	RowLockNoWait RowLockWait = "NOWAIT"
 )
 
-// RowLockWaitSQL 返回等待策略的 SQL 关键字。
-func RowLockWaitSQL(wait RowLockWait) string {
-	switch wait {
+// Keyword 返回等待策略的 SQL 关键字。
+func (w RowLockWait) Keyword() string {
+	switch w {
 	case RowLockSkipLocked, RowLockNoWait:
-		return string(wait)
+		return string(w)
 	default:
 		return ""
 	}
