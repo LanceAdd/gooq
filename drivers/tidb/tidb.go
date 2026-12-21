@@ -73,11 +73,11 @@ func tidbEndpoint(link db.ParsedLink) (string, error) {
 	}
 }
 
-func (tidbDriver) ApplySession(dsn string, cfg db.Config) string {
+func (tidbDriver) ApplySession(dsn string, cfg db.Config) (string, error) {
 	base, raw, _ := strings.Cut(dsn, "?")
 	values, err := url.ParseQuery(raw)
 	if err != nil {
-		return dsn
+		return "", fmt.Errorf("gooq: tidb session query: %w", err)
 	}
 	if cfg.Charset != "" && !values.Has("charset") {
 		values.Set("charset", cfg.Charset)
@@ -87,9 +87,9 @@ func (tidbDriver) ApplySession(dsn string, cfg db.Config) string {
 	}
 	encoded := values.Encode()
 	if encoded == "" {
-		return base
+		return base, nil
 	}
-	return base + "?" + encoded
+	return base + "?" + encoded, nil
 }
 
 func (tidbDriver) Tables(ctx context.Context, query db.Queryer) ([]string, error) {

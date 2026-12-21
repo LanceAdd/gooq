@@ -44,8 +44,8 @@ func TestDMDSN(t *testing.T) {
 	}
 }
 
-func TestDMConfigureSession(t *testing.T) {
-	dsn, err := dmDriver{}.ConfigureSession(
+func TestDMApplySession(t *testing.T) {
+	dsn, err := dmDriver{}.ApplySession(
 		"dm://user:pass@localhost:5236/test?schema=test",
 		db.Config{Charset: "utf8", Timezone: "Asia/Shanghai"},
 	)
@@ -56,10 +56,10 @@ func TestDMConfigureSession(t *testing.T) {
 		t.Fatalf("session dsn = %s", dsn)
 	}
 	base := "dm://user:pass@localhost:5236/test?schema=test"
-	if _, err = (dmDriver{}).ConfigureSession(base, db.Config{Timezone: "Invalid/Timezone"}); err == nil {
+	if _, err = (dmDriver{}).ApplySession(base, db.Config{Timezone: "Invalid/Timezone"}); err == nil {
 		t.Fatal("invalid timezone")
 	}
-	if _, err = (dmDriver{}).ConfigureSession(base, db.Config{Timezone: "Pacific/Kiritimati"}); err == nil || !strings.Contains(err.Error(), "minutes") {
+	if _, err = (dmDriver{}).ApplySession(base, db.Config{Timezone: "Pacific/Kiritimati"}); err == nil || !strings.Contains(err.Error(), "minutes") {
 		t.Fatalf("offset error = %v", err)
 	}
 }

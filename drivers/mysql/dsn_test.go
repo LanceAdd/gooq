@@ -65,11 +65,17 @@ func TestMySQLIPv6AndTimezone(t *testing.T) {
 		t.Fatal("unix with port was accepted")
 	}
 
-	session := mysqlDriver{}.ApplySession(withoutPort+"&loc=", db.Config{Timezone: "Asia/Shanghai"})
+	session, err := mysqlDriver{}.ApplySession(withoutPort+"&loc=", db.Config{Timezone: "Asia/Shanghai"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if strings.Contains(session, "Asia") {
 		t.Fatalf("empty loc was overwritten: %s", session)
 	}
-	session = mysqlDriver{}.ApplySession(withoutPort, db.Config{Timezone: "Asia/Shanghai"})
+	session, err = mysqlDriver{}.ApplySession(withoutPort, db.Config{Timezone: "Asia/Shanghai"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !strings.Contains(session, "loc=Asia%2FShanghai") {
 		t.Fatalf("timezone %s", session)
 	}

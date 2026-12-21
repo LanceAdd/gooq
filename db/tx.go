@@ -244,14 +244,8 @@ func savepointName(depth int) string {
 	return fmt.Sprintf("gooq_sp_%d", depth)
 }
 
-// releaseSavepointDialect 表示该方言支持 RELEASE SAVEPOINT。
-// 没实现时按支持处理。
-type releaseSavepointDialect interface {
-	ReleaseSavepoint() bool
-}
-
 func supportsReleaseSavepoint(spec gooq.DialectSpec) bool {
-	releaser, ok := spec.(releaseSavepointDialect)
+	releaser, ok := spec.(gooq.ReleaseSavepoint)
 	return !ok || releaser.ReleaseSavepoint()
 }
 

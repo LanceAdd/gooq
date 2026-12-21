@@ -28,7 +28,10 @@ func TestGaussDBDSN(t *testing.T) {
 	if strings.Count(dsn, "sslmode=") != 1 {
 		t.Fatalf("sslmode repeated: %s", dsn)
 	}
-	withCharset := gaussdbDriver{}.ApplySession(dsn, db.Config{Charset: "UTF8"})
+	withCharset, err := gaussdbDriver{}.ApplySession(dsn, db.Config{Charset: "UTF8"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !strings.Contains(withCharset, "client_encoding=UTF8") {
 		t.Fatalf("charset missing: %s", withCharset)
 	}

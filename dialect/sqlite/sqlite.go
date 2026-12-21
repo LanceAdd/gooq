@@ -93,9 +93,6 @@ func (Spec) RenderUpdate(_ *gooq.RenderContext, target, sets, where string, join
 	return sqlgen.RenderUpdateFrom(target, sets, where, joins), nil
 }
 
-// JoinKeyword 原样返回连接关键字。LATERAL 由渲染阶段拒绝。
-func (Spec) JoinKeyword(keyword string) string { return keyword }
-
 // RejectLateralJoin 为 true：渲染阶段拒绝 LATERAL 连接。
 func (Spec) RejectLateralJoin() bool { return true }
 

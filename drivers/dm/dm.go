@@ -64,17 +64,9 @@ func (dmDriver) DSN(link db.ParsedLink) (string, error) {
 	return u.String(), nil
 }
 
-func (dmDriver) ApplySession(dsn string, cfg db.Config) string {
-	configured, err := dmDriver{}.ConfigureSession(dsn, cfg)
-	if err != nil {
-		return dsn
-	}
-	return configured
-}
-
-// ConfigureSession 把字符集和时区写进 DSN。
+// ApplySession 把字符集和时区写进 DSN。
 // 达梦只接受分钟偏移，范围是 ±12 小时。夏令时按调用这一刻的偏移计算。
-func (dmDriver) ConfigureSession(dsn string, cfg db.Config) (string, error) {
+func (dmDriver) ApplySession(dsn string, cfg db.Config) (string, error) {
 	if cfg.Charset != "" && !strings.Contains(dsn, "charset=") {
 		dsn = appendQuery(dsn, "charset="+cfg.Charset)
 	}

@@ -150,7 +150,7 @@ type fieldCondition struct {
 	op         opType
 	value      any
 	values     []any // IN/BETWEEN 使用。
-	subquery   Subquery
+	subquery   Expression
 	columnName string
 }
 
@@ -299,7 +299,7 @@ func (f Field[T]) In(values ...T) Condition {
 	return c
 }
 
-func (f Field[T]) InExpr(subquery Subquery) Condition {
+func (f Field[T]) InExpr(subquery Expression) Condition {
 	c := buildFieldCondition(toAnyField(f), opIn, nil)
 	c.subquery = subquery
 	return c
@@ -311,7 +311,7 @@ func (f Field[T]) NotIn(values ...T) Condition {
 	return c
 }
 
-func (f Field[T]) NotInExpr(subquery Subquery) Condition {
+func (f Field[T]) NotInExpr(subquery Expression) Condition {
 	c := buildFieldCondition(toAnyField(f), opNotIn, nil)
 	c.subquery = subquery
 	return c

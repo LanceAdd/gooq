@@ -145,11 +145,6 @@ func (b *DMLBuilder) rejectTenantInsertFrom(rc *gooq.RenderContext) error {
 	return nil
 }
 
-// upsertConflictTargetDialect 表示该方言的 upsert 使用显式冲突目标。
-type upsertConflictTargetDialect interface {
-	UpsertConflictTarget() bool
-}
-
 func (b *DMLBuilder) rejectTenantUpsert(rc *gooq.RenderContext) error {
 	if b.upsert == nil || b.untenant {
 		return nil
@@ -162,7 +157,7 @@ func (b *DMLBuilder) rejectTenantUpsert(rc *gooq.RenderContext) error {
 		return nil
 	}
 	if rc != nil && rc.Spec() != nil {
-		if target, ok := rc.Spec().(upsertConflictTargetDialect); ok && target.UpsertConflictTarget() {
+		if target, ok := rc.Spec().(gooq.UpsertConflictTarget); ok && target.UpsertConflictTarget() {
 			found := false
 			for _, col := range b.upsert.conflictCols {
 				if sameColumn(rc, field.ColumnName, col) {
@@ -192,13 +187,6 @@ func (b *DMLBuilder) rejectTenantUpsert(rc *gooq.RenderContext) error {
 	return nil
 }
 
-// foldIdent 表示这个方言把大小写不同的标识符当成同一列。
-// 没实现的方言按精确字符串比较。PostgreSQL 和 GaussDB 的双引号标识符区分大小写。
-// 自定义方言如果会折叠标识符，要实现 FoldIdent。
-type foldIdent interface {
-	FoldIdent() bool
-}
-
 func sameColumn(rc *gooq.RenderContext, metaName, column string) bool {
 	if metaName == column {
 		return true
@@ -206,7 +194,7 @@ func sameColumn(rc *gooq.RenderContext, metaName, column string) bool {
 	if rc == nil || rc.Spec() == nil {
 		return false
 	}
-	folder, ok := rc.Spec().(foldIdent)
+	folder, ok := rc.Spec().(gooq.FoldIdent)
 	return ok && folder.FoldIdent() && strings.EqualFold(metaName, column)
 }
 
@@ -258,7 +246,7 @@ func (b *DMLBuilder) repeatedTenantColumn(rc *gooq.RenderContext, seen map[strin
 	}
 	key := column
 	if rc != nil && rc.Spec() != nil {
-		if folder, ok := rc.Spec().(foldIdent); ok && folder.FoldIdent() {
+		if folder, ok := rc.Spec().(gooq.FoldIdent); ok && folder.FoldIdent() {
 			key = strings.ToLower(column)
 		}
 	}

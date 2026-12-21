@@ -24,7 +24,7 @@ type Driver interface {
 	// DSN 把解析后的 GoFrame 链接编成驱动 DSN。
 	DSN(link ParsedLink) (string, error)
 	// ApplySession 把字符集和时区参数加进 DSN。
-	ApplySession(dsn string, cfg Config) string
+	ApplySession(dsn string, cfg Config) (string, error)
 	// Tables 返回用户表名。
 	Tables(ctx context.Context, query Queryer) ([]string, error)
 	// Columns 按定义顺序返回一张表的列。
@@ -32,12 +32,6 @@ type Driver interface {
 	// SchemaSQL 返回每条新连接上用来选择 schema 的语句。
 	// 空字符串只记下 schema，不执行语句。
 	SchemaSQL(name string) (string, error)
-}
-
-// SessionConfigurer 在会话参数写进 DSN 可能失败时由驱动实现。
-// 打开连接时优先调用它。没有实现时使用 ApplySession。
-type SessionConfigurer interface {
-	ConfigureSession(dsn string, cfg Config) (string, error)
 }
 
 var (
@@ -78,17 +72,6 @@ func driverByLink(name string) Driver {
 	driverMu.RLock()
 	defer driverMu.RUnlock()
 	return drivers[name]
-}
-
-func driverByDialect(spec gooq.DialectSpec) Driver {
-	driverMu.RLock()
-	defer driverMu.RUnlock()
-	for _, d := range drivers {
-		if d.Dialect().Name() == spec.Name() {
-			return d
-		}
-	}
-	return nil
 }
 
 func underlyingByName(sqlDriver string) (driver.Driver, error) {

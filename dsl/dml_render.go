@@ -228,14 +228,8 @@ func (b *DMLBuilder) renderUpdate(rc *gooq.RenderContext) (string, []any, error)
 	return b.renderUpdateStatement(rc, func() string { return b.renderSets(rc) })
 }
 
-// updateJoinsBeforeSet 表示带 JOIN 的 UPDATE 把连接写在 SET 前面。
-// MySQL 家族实现它。位置参数要排成 JOIN、SET、WHERE。
-type updateJoinsBeforeSet interface {
-	UpdateJoinsBeforeSet() bool
-}
-
 func joinsBeforeSet(spec gooq.DialectSpec) bool {
-	order, ok := spec.(updateJoinsBeforeSet)
+	order, ok := spec.(gooq.UpdateJoinsBeforeSet)
 	return ok && order.UpdateJoinsBeforeSet()
 }
 

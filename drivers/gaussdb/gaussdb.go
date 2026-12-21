@@ -83,14 +83,14 @@ func quoteDSNValue(value string) string {
 	return value
 }
 
-func (gaussdbDriver) ApplySession(dsn string, cfg db.Config) string {
+func (gaussdbDriver) ApplySession(dsn string, cfg db.Config) (string, error) {
 	if cfg.Charset != "" && !strings.Contains(dsn, "client_encoding=") {
 		dsn += " client_encoding=" + quoteDSNValue(cfg.Charset)
 	}
 	if cfg.Timezone != "" && !strings.Contains(dsn, "TimeZone=") {
 		dsn += " TimeZone=" + cfg.Timezone
 	}
-	return dsn
+	return dsn, nil
 }
 
 func (gaussdbDriver) Tables(ctx context.Context, query db.Queryer) ([]string, error) {

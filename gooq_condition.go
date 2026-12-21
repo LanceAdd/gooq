@@ -103,7 +103,7 @@ func Raw(sql string, args ...any) Expression {
 }
 
 type existsCondition struct {
-	subquery Subquery
+	subquery Expression
 	negate   bool
 }
 
@@ -123,11 +123,11 @@ func (e *existsCondition) And(parts ...Expression) Condition { return chain(grou
 func (e *existsCondition) Or(parts ...Expression) Condition  { return chain(groupOr, e, parts...) }
 func (e *existsCondition) Not() Condition                    { return negate(e) }
 
-func Exists(subquery Subquery) Condition {
+func Exists(subquery Expression) Condition {
 	return &existsCondition{subquery: subquery}
 }
 
-func NotExists(subquery Subquery) Condition {
+func NotExists(subquery Expression) Condition {
 	return &existsCondition{subquery: subquery, negate: true}
 }
 

@@ -72,11 +72,11 @@ func mysqlEndpoint(link db.ParsedLink) (string, error) {
 	}
 }
 
-func (mysqlDriver) ApplySession(dsn string, cfg db.Config) string {
+func (mysqlDriver) ApplySession(dsn string, cfg db.Config) (string, error) {
 	base, raw, _ := strings.Cut(dsn, "?")
 	values, err := url.ParseQuery(raw)
 	if err != nil {
-		return dsn
+		return "", fmt.Errorf("gooq: mysql session query: %w", err)
 	}
 	if cfg.Charset != "" && !values.Has("charset") {
 		values.Set("charset", cfg.Charset)
@@ -86,9 +86,9 @@ func (mysqlDriver) ApplySession(dsn string, cfg db.Config) string {
 	}
 	encoded := values.Encode()
 	if encoded == "" {
-		return base
+		return base, nil
 	}
-	return base + "?" + encoded
+	return base + "?" + encoded, nil
 }
 
 func (mysqlDriver) Tables(ctx context.Context, query db.Queryer) ([]string, error) {

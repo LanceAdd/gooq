@@ -4,8 +4,6 @@ import (
 	"context"
 	"database/sql/driver"
 	"fmt"
-
-	"github.com/lanceadd/gooq"
 )
 
 // Schema 返回绑定到另一个 schema 的数据库视图。
@@ -65,14 +63,6 @@ func (d *DB) Schema(name string) (*DB, error) {
 // GetSchema 返回 Schema 选中的 schema 名。没有选过时为空字符串。
 func (d *DB) GetSchema() string {
 	return d.schema
-}
-
-func schemaSQL(spec gooq.DialectSpec, name string) (string, error) {
-	drv := driverByDialect(spec)
-	if drv == nil {
-		return "", fmt.Errorf("gooq: database driver for dialect %s is not registered", spec.Name())
-	}
-	return drv.SchemaSQL(name)
 }
 
 func reopenNode(item node, initSQL string) (node, error) {

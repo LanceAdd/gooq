@@ -61,7 +61,10 @@ func TestMariaDBIPv6AndTimezone(t *testing.T) {
 	if err != nil || host != "::1" || port != "3306" {
 		t.Fatalf("addr %s err %v", cfg.Addr, err)
 	}
-	session := mariadbDriver{}.ApplySession(withoutPort+"&loc=", db.Config{Timezone: "Asia/Shanghai"})
+	session, err := mariadbDriver{}.ApplySession(withoutPort+"&loc=", db.Config{Timezone: "Asia/Shanghai"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if strings.Contains(session, "Asia") {
 		t.Fatalf("empty loc overwritten: %s", session)
 	}

@@ -185,11 +185,10 @@ func Excluded(col ColumnNamer) Expression {
 }
 
 func (e *excludedExpr) Render(rc *RenderContext) string {
-	spec := rc.Spec()
-	if spec == nil {
+	if !rc.requireSpec() {
 		return ""
 	}
-	return spec.RenderExcluded(rc, e.column)
+	return rc.Spec().RenderExcluded(rc, e.column)
 }
 
 type distinctExpr struct {
@@ -216,11 +215,10 @@ type castExpr struct {
 
 func (c *castExpr) Render(rc *RenderContext) string {
 	sql := rc.Render(c.expr)
-	castName := strings.ToUpper(string(c.localType))
-	if spec := rc.Spec(); spec != nil {
-		castName = spec.CastType(c.localType)
+	if !rc.requireSpec() {
+		return ""
 	}
-	return fmt.Sprintf("CAST(%s AS %s)", sql, castName)
+	return fmt.Sprintf("CAST(%s AS %s)", sql, rc.Spec().CastType(c.localType))
 }
 
 func (c *castExpr) SubExpressions() []Expression {

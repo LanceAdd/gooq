@@ -128,8 +128,6 @@ func (Spec) RenderUpdate(_ *gooq.RenderContext, target, sets, where string, join
 	return sqlgen.RenderUpdateFrom(target, sets, where, joins), nil
 }
 
-func (Spec) JoinKeyword(keyword string) string { return keyword }
-
 func (Spec) SupportsGroup(string) error { return nil }
 
 func (Spec) RollupWith() bool { return false }

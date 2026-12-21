@@ -34,7 +34,10 @@ func TestOceanBaseDSN(t *testing.T) {
 	if dsn != "root:secret@tcp(db.internal)/app?charset=utf8mb4&parseTime=true" {
 		t.Fatalf("dsn without port = %s", dsn)
 	}
-	withSession := oceanbaseDriver{}.ApplySession(dsn, db.Config{Charset: "utf8mb4", Timezone: "Local"})
+	withSession, err := oceanbaseDriver{}.ApplySession(dsn, db.Config{Charset: "utf8mb4", Timezone: "Local"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !strings.Contains(withSession, "charset=utf8mb4") || !strings.Contains(withSession, "loc=Local") {
 		t.Fatalf("session dsn = %s", withSession)
 	}
@@ -65,7 +68,10 @@ func TestOceanBaseIPv6AndTimezone(t *testing.T) {
 	if err != nil || host != "::1" || port != "3306" {
 		t.Fatalf("addr %s err %v", cfg.Addr, err)
 	}
-	session := oceanbaseDriver{}.ApplySession(withoutPort+"&loc=", db.Config{Timezone: "Asia/Shanghai"})
+	session, err := oceanbaseDriver{}.ApplySession(withoutPort+"&loc=", db.Config{Timezone: "Asia/Shanghai"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if strings.Contains(session, "Asia") {
 		t.Fatalf("empty loc overwritten: %s", session)
 	}

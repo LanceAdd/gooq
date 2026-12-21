@@ -152,8 +152,6 @@ func (Spec) RenderUpdate(_ *gooq.RenderContext, target, sets, where string, join
 	return sqlStr, nil
 }
 
-func (Spec) JoinKeyword(keyword string) string { return keyword }
-
 func (Spec) SupportsGroup(ext string) error {
 	return sqlgen.RejectMySQLGroups(Dialect, ext)
 }

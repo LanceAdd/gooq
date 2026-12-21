@@ -115,8 +115,6 @@ type DialectSpec interface {
 	// 位置参数按 SQL 里问号的顺序绑定，调用方会把参数排成 JOIN、SET、WHERE。
 	// 编号占位符不要实现这个方法，编号在 AddArg 时已经写进 SQL。
 	RenderUpdate(rc *RenderContext, target, sets, where string, joins []JoinRender) (string, error)
-	// JoinKeyword 改写连接关键字。大多数方言原样返回。
-	JoinKeyword(keyword string) string
 	// SupportsGroup 检查 GROUP BY 扩展。不支持时返回错误。
 	SupportsGroup(ext string) error
 	// RollupWith 为 true 时，ROLLUP 渲染为 GROUP BY cols WITH ROLLUP。
@@ -128,4 +126,39 @@ type DialectSpec interface {
 	// NO_BACKSLASH_ESCAPES 打开时反斜杠是普通字符，这里仍会加倍，从而多写出一个反斜杠。
 	// PostgreSQL 和 SQLite 只把单引号加倍。PostgreSQL 默认 standard_conforming_strings=on，反斜杠不再加倍。
 	QuoteLiteral(s string) string
+}
+
+// UpdateJoinsBeforeSet 由把 JOIN 写在 SET 前面的方言实现。
+// 调用方据此把位置参数排成 JOIN、SET、WHERE。编号占位符的方言不要实现。
+type UpdateJoinsBeforeSet interface {
+	UpdateJoinsBeforeSet() bool
+}
+
+// FoldIdent 由把大小写不同的标识符当成同一列的方言实现。
+// 没实现时按精确字符串比较。
+type FoldIdent interface {
+	FoldIdent() bool
+}
+
+// UpsertConflictTarget 由 upsert 使用显式冲突目标（ON CONFLICT 或 MERGE）的方言实现。
+// 不读冲突目标的方言不实现，或返回 false。
+type UpsertConflictTarget interface {
+	UpsertConflictTarget() bool
+}
+
+// ReleaseSavepoint 由声明是否支持 RELEASE SAVEPOINT 的方言实现。
+// 没实现时按支持处理；返回 false 时嵌套事务提交保留保存点，由外层事务释放。
+type ReleaseSavepoint interface {
+	ReleaseSavepoint() bool
+}
+
+// RenderRowLockWait 由支持 SKIP LOCKED / NOWAIT 的方言实现。
+// 不放进 DialectSpec：没实现就表示不会这种子句。
+type RenderRowLockWait interface {
+	RenderRowLockWait(wait RowLockWait) (string, error)
+}
+
+// RejectLateralJoin 返回 true 表示方言不支持 LATERAL 连接。
+type RejectLateralJoin interface {
+	RejectLateralJoin() bool
 }

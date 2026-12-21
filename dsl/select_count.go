@@ -50,18 +50,11 @@ func (b *SelectBuilder) existsBuilder() *SelectBuilder {
 	return sub
 }
 
-// checkedSQL 在改写语句之前校验构造错误和原查询的方言能力。
-// 包裹后的外层查询看不到内层 GROUP BY 扩展，也不会带回 buildErr。
+// checkedSQL 在改写语句之前校验构造错误。
+// 包裹后的外层查询不会带回 buildErr。
 func (b *SelectBuilder) checkedSQL(spec gooq.DialectSpec, build func() *SelectBuilder) (string, []any, error) {
 	if b.buildErr != nil {
 		return "", nil, b.buildErr
-	}
-	rc := gooq.NewRenderContext(spec)
-	if err := rc.Err(); err != nil {
-		return "", nil, err
-	}
-	if err := b.ValidateDialect(spec); err != nil {
-		return "", nil, err
 	}
 	return build().ToSql(spec)
 }

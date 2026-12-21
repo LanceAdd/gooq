@@ -10,14 +10,8 @@ type Expression interface {
 	Render(rc *RenderContext) string
 }
 
-// Subquery 表示可作为子查询使用的表达式（典型为 SELECT 构建器）。
-type Subquery interface {
-	Expression
-}
-
 // RenderContext 是一次渲染过程的方言与参数状态。
 type RenderContext struct {
-	dialect        Dialect
 	spec           DialectSpec
 	args           []any
 	argIndex       int
@@ -52,11 +46,14 @@ func NewRenderContext(spec DialectSpec) *RenderContext {
 		rc.Fail(fmt.Errorf("gooq: dialect is required"))
 		return rc
 	}
-	return &RenderContext{dialect: spec.Name(), spec: spec}
+	return &RenderContext{spec: spec}
 }
 
 func (rc *RenderContext) Dialect() Dialect {
-	return rc.dialect
+	if rc.spec == nil {
+		return ""
+	}
+	return rc.spec.Name()
 }
 
 func (rc *RenderContext) Spec() DialectSpec {
@@ -85,12 +82,20 @@ func (rc *RenderContext) Fail(err error) {
 	}
 }
 
+func (rc *RenderContext) requireSpec() bool {
+	if rc.spec == nil {
+		rc.Fail(fmt.Errorf("gooq: dialect is required"))
+		return false
+	}
+	return true
+}
+
 // Quote 按方言引号包裹标识符。
 func (rc *RenderContext) Quote(ident string) string {
-	if rc.spec != nil {
-		return rc.spec.Quote(ident)
+	if !rc.requireSpec() {
+		return ""
 	}
-	return `"` + ident + `"`
+	return rc.spec.Quote(ident)
 }
 
 func (rc *RenderContext) AddArg(v any) string {
@@ -100,18 +105,10 @@ func (rc *RenderContext) AddArg(v any) string {
 }
 
 func (rc *RenderContext) placeholder(n int) string {
-	if rc.spec != nil {
-		return rc.spec.Placeholder(n)
+	if !rc.requireSpec() {
+		return ""
 	}
-	return "?"
-}
-
-// ShareLockKeyword 返回共享行锁子句。方言返回空串时回退为 FOR SHARE。
-func (rc *RenderContext) ShareLockKeyword() string {
-	if rc.spec != nil && rc.spec.ShareLock() != "" {
-		return rc.spec.ShareLock()
-	}
-	return "FOR SHARE"
+	return rc.spec.Placeholder(n)
 }
 
 func (rc *RenderContext) Render(e Expression) string {

@@ -675,6 +675,26 @@ func TestDsl_AggregateDialectCheck(t *testing.T) {
 	})
 }
 
+func TestDsl_NestedGroupExtRejected(t *testing.T) {
+	gtest.C(t, func(t *gtest.T) {
+		cases := []struct {
+			name  string
+			query *SelectBuilder
+		}{
+			{"union", Select(testUser.Id).From(testUser).Union(Select(testUser.Status).From(testUser).GroupCube(testUser.Status))},
+			{"cte", Select(testUser.Id).From(testUser).With("c", Select(testUser.Status).From(testUser).GroupCube(testUser.Status))},
+			{"derived", Select(testUser.Id).From(Select(testUser.Status).From(testUser).GroupCube(testUser.Status).As("d"))},
+			{"in-expr", Select(testUser.Id).From(testUser).Where(testUser.Id.InExpr(Select(testUser.Status).From(testUser).GroupCube(testUser.Status)))},
+		}
+		for _, c := range cases {
+			sql, _, err := c.query.ToSql(sqlite.Spec{})
+			t.AssertNE(err, nil)
+			t.Assert(sql, "")
+			t.Assert(strings.Contains(err.Error(), "CUBE is not supported by dialect sqlite"), true)
+		}
+	})
+}
+
 func TestDsl_NegativeLimit(t *testing.T) {
 	gtest.C(t, func(t *gtest.T) {
 		_, _, err := Select(testUser.Id).From(testUser).Limit(-3).ToSql(sqlite.Spec{})

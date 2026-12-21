@@ -33,39 +33,12 @@ func (b *SelectBuilder) ToSql(spec gooq.DialectSpec) (string, []any, error) {
 	if err := rc.Err(); err != nil {
 		return "", nil, err
 	}
-	if err := b.ValidateDialect(spec); err != nil {
-		return "", nil, err
-	}
 	seedTenant(rc, b.hasCtxTenant, b.ctxTenant)
 	sql := b.renderSelect(rc)
 	if err := rc.Err(); err != nil {
 		return "", nil, err
 	}
 	return sql, rc.Args(), nil
-}
-
-// ValidateDialect 遍历各位置表达式触发节点方言校验（含嵌套子查询）。
-func (b *SelectBuilder) ValidateDialect(spec gooq.DialectSpec) error {
-	if b.groupExt != groupExtNone {
-		if err := spec.SupportsGroup(groupExtKeyword(b.groupExt)); err != nil {
-			return err
-		}
-	}
-	exprs := make([]gooq.Expression, 0, len(b.fields)+len(b.conditions)+len(b.groupBy)+len(b.having)+len(b.orderBy))
-	exprs = append(exprs, b.fields...)
-	exprs = append(exprs, b.conditions...)
-	for _, j := range b.joins {
-		exprs = append(exprs, j.on...)
-	}
-	exprs = append(exprs, b.groupBy...)
-	exprs = append(exprs, b.having...)
-	exprs = append(exprs, b.orderBy...)
-	for _, e := range exprs {
-		if err := gooq.WalkExpression(e, spec); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func groupExtKeyword(k groupExtKind) string {
@@ -82,6 +55,17 @@ func groupExtKeyword(k groupExtKind) string {
 }
 
 func (b *SelectBuilder) renderGroupExt(rc *gooq.RenderContext) string {
+	if b.groupExt == groupExtNone {
+		return ""
+	}
+	spec := rc.Spec()
+	if spec == nil {
+		return ""
+	}
+	if err := spec.SupportsGroup(groupExtKeyword(b.groupExt)); err != nil {
+		rc.Fail(err)
+		return ""
+	}
 	switch b.groupExt {
 	case groupExtRollup, groupExtCube:
 		var flat []string
@@ -246,12 +230,6 @@ func (b *SelectBuilder) renderSelect(rc *gooq.RenderContext) string {
 	return sql.String()
 }
 
-// rowLockWaitRenderer 由支持 SKIP LOCKED / NOWAIT 的方言实现。
-// 不放进 DialectSpec：没实现就表示不会这种子句。
-type rowLockWaitRenderer interface {
-	RenderRowLockWait(gooq.RowLockWait) (string, error)
-}
-
 func (b *SelectBuilder) writeLock(rc *gooq.RenderContext, sql *strings.Builder) {
 	if b.lock == lockNone {
 		if b.lockWait != 0 {
@@ -267,10 +245,14 @@ func (b *SelectBuilder) writeLock(rc *gooq.RenderContext, sql *strings.Builder) 
 		if spec.OmitLock() {
 			return
 		}
-		sql.WriteString(" " + b.lockKeyword(rc))
+		keyword, ok := b.lockKeyword(rc, spec)
+		if !ok {
+			return
+		}
+		sql.WriteString(" " + keyword)
 		return
 	}
-	renderer, ok := spec.(rowLockWaitRenderer)
+	renderer, ok := spec.(gooq.RenderRowLockWait)
 	if !ok {
 		rc.Fail(fmt.Errorf("gooq: %s is not supported by dialect %s", gooq.RowLockWaitSQL(b.lockWait), rc.Dialect()))
 		return
@@ -284,14 +266,23 @@ func (b *SelectBuilder) writeLock(rc *gooq.RenderContext, sql *strings.Builder) 
 		rc.Fail(fmt.Errorf("gooq: %s is not supported by dialect %s", gooq.RowLockWaitSQL(b.lockWait), rc.Dialect()))
 		return
 	}
-	sql.WriteString(" " + b.lockKeyword(rc) + " " + clause)
+	keyword, ok := b.lockKeyword(rc, spec)
+	if !ok {
+		return
+	}
+	sql.WriteString(" " + keyword + " " + clause)
 }
 
-func (b *SelectBuilder) lockKeyword(rc *gooq.RenderContext) string {
+func (b *SelectBuilder) lockKeyword(rc *gooq.RenderContext, spec gooq.DialectSpec) (string, bool) {
 	if b.lock == lockInShareMode {
-		return rc.ShareLockKeyword()
+		clause := spec.ShareLock()
+		if clause == "" {
+			rc.Fail(fmt.Errorf("gooq: LOCK IN SHARE MODE is not supported by dialect %s", rc.Dialect()))
+			return "", false
+		}
+		return clause, true
 	}
-	return "FOR UPDATE"
+	return "FOR UPDATE", true
 }
 
 // renderWhere 渲染 WHERE 条件（含 FROM 与内连接的软删除自动条件）。

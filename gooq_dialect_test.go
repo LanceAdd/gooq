@@ -60,8 +60,6 @@ func (bracketDialect) RenderUpdate(*gooq.RenderContext, string, string, string, 
 	return "", nil
 }
 
-func (bracketDialect) JoinKeyword(keyword string) string { return keyword }
-
 func (bracketDialect) SupportsGroup(string) error { return nil }
 
 func (bracketDialect) RollupWith() bool { return false }

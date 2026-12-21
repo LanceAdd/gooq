@@ -42,7 +42,7 @@ func (sqliteDriver) DSN(link db.ParsedLink) (string, error) {
 	return "file:" + filepath.ToSlash(path), nil
 }
 
-func (sqliteDriver) ApplySession(dsn string, _ db.Config) string { return dsn }
+func (sqliteDriver) ApplySession(dsn string, _ db.Config) (string, error) { return dsn, nil }
 
 func (sqliteDriver) Tables(ctx context.Context, query db.Queryer) ([]string, error) {
 	return db.QueryStrings(ctx, query, `
