@@ -175,7 +175,7 @@ Run `gooq-gen init` to create `hack/template/table.tmpl`, `meta.tmpl`, `sharding
 
 `main.go` imports `drivers/mysql`, `mariadb`, `tidb`, `oceanbase`, `pgsql`, `gaussdb`, `dm`, and `sqlite`. Link prefixes are `mysql`, `mariadb`, `tidb`, `oceanbase`, `pgsql`/`postgres`, `gaussdb`, `dm`, and `sqlite`.
 
-Another database implements `db.Driver`, calls `db.Register` from `init`, and is blank-imported from `main.go`. Rendering differences implement `gooq.DialectSpec` and call `gooq.RegisterDialect`.
+Another database implements `db.Driver`, calls `db.Register` from `init`, and is blank-imported from `main.go`. Its SQL rendering lives in a `dialect/<db>` package whose `Spec` implements `gooq.DialectSpec`; the driver package imports it and returns that spec from `Dialect()`.
 
 ## Tests
 

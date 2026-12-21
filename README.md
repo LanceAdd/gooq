@@ -6,9 +6,9 @@ English | [简体中文](README.zh_CN.md)
 
 - **Type-safe** — `Field[T]` carries the column type at compile time: `User.Age.Gt(18)` compiles, `User.Age.Gt("x")` doesn't.
 - **Offline rendering** — `ToSql(dialect)` produces SQL + args anywhere, without a database connection; execute with the standard library or `gooq/db`.
-- **Dialect aware** — MySQL / MariaDB / TiDB / OceanBase / PostgreSQL / GaussDB / Dameng / SQLite each implement `DialectSpec`. A new dialect registers the whole spec. Connection drivers register separately through `db.Register`.
+- **Dialect aware** — MySQL / MariaDB / TiDB / OceanBase / PostgreSQL / GaussDB / Dameng / SQLite each have a `dialect/<db>` package implementing `DialectSpec`; pass its `Spec` value (for example `mysql.Spec{}`) to `ToSql` or to the driver. A new dialect implements `DialectSpec` and is passed the same way. Connection drivers register separately through `db.Register`.
 - **Zero runtime guessing** — soft-delete conditions and the full column list come from static `TableMeta` written at codegen time. INSERT and UPDATE write only columns that were set.
-- **Layered packages** — `gooq` (core: fields, tables, expression language, dialects, render contract), `gooq/db` (connections, transactions, scanning), `gooq/dsl` (query and DML builders), `gooq/fn` (function library); generated table code only imports `gooq`.
+- **Layered packages** — `gooq` (core: fields, tables, expression language, render contract), `gooq/db` (connections, transactions, scanning), `gooq/dsl` (query and DML builders), `gooq/dialect/<db>` (one package per database: dialect spec and functions); generated table code only imports `gooq`.
 
 All rendered output shown below comes from test assertions — copy-paste friendly.
 
@@ -65,7 +65,7 @@ All rendered output shown below comes from test assertions — copy-paste friend
 - Grouping and ordering: `ROLLUP` / `CUBE` / `GROUPING SETS`, `HAVING`, `DISTINCT`, ordering by expression, and `LIMIT` / `OFFSET` / `Page`.
 - Row locks: `FOR UPDATE`, shared locks, `SKIP LOCKED`, and `NOWAIT` where the dialect supports them.
 - Expressions: arithmetic, `CASE`, `CAST`, bound `Raw` fragments, and custom `Expression` nodes.
-- Functions (`fn`): string, math, date, aggregate, window, `FILTER`, `GROUP_CONCAT`, and dialect-aware `DATE_FORMAT`.
+- Functions (`dialect/<db>`): string, math, date, aggregate, window, `FILTER`, `GROUP_CONCAT`, and `DATE_FORMAT`. Each database package exports its full function set (e.g. `mysql.Count`, `pgsql.DateFormat`); SQLite does not export `Median`.
 
 **DML**
 - INSERT: positional values, generated records, batch chunks, and `INSERT ... SELECT`.
@@ -89,8 +89,8 @@ All rendered output shown below comes from test assertions — copy-paste friend
 - Validation: construction-time errors, dialect capability checks, and unsupported features fail before execution.
 
 **Dialects and tooling**
-- Eight built-in dialects: MySQL, MariaDB, TiDB, OceanBase, PostgreSQL, GaussDB, Dameng, and SQLite, plus custom `DialectSpec` implementations with optional capability interfaces.
-- Eight built-in drivers and custom `db.Driver` registration.
+- Eight built-in dialects in `dialect/<db>` packages: MySQL, MariaDB, TiDB, OceanBase, PostgreSQL, GaussDB, Dameng, and SQLite, plus custom `DialectSpec` implementations with optional capability interfaces.
+- Eight built-in drivers and custom `db.Driver` registration; each driver returns its dialect package's `Spec`, so blank-importing a driver supplies both the connection and the dialect.
 - `gooq-gen`: typed tables and models, custom templates, sharding groups, tenant columns, `tables init/check/diff`, and dynamic shard ignore patterns.
 
 ## Quick Start
@@ -164,8 +164,9 @@ func (t *UserTable) Clone() *UserTable             { return newUserTable() }
 
 ```go
 import (
-    "github.com/lanceadd/gooq"     // core: Field/Table/Expression/Dialect
-    "github.com/lanceadd/gooq/dsl" // builders: Select/Insert/Update/Delete
+    "github.com/lanceadd/gooq"               // core: Field/Table/Expression
+    "github.com/lanceadd/gooq/dialect/mysql" // dialect: SQL rendering and functions
+    "github.com/lanceadd/gooq/dsl"           // builders: Select/Insert/Update/Delete
 )
 
 sql, args, err := dsl.Select(User.Id, User.Name).
@@ -173,19 +174,19 @@ sql, args, err := dsl.Select(User.Id, User.Name).
     Where(User.Age.Gt(18)).
     Order(User.Id.Desc()).
     Limit(10).
-    ToSql(gooq.DialectMySQL)
+    ToSql(mysql.Spec{})
 // sql:  SELECT `user`.`id`, `user`.`name` FROM `user` WHERE (`user`.`age` > ?) AND `user`.`deleted_at` IS NULL ORDER BY `user`.`id` DESC LIMIT 10
 // args: []any{18}
 ```
 
-`deleted_at IS NULL` appears automatically — the soft-delete condition comes from `TableMeta`, no manual filtering. `ToSql()` without a dialect renders MySQL.
+`deleted_at IS NULL` appears automatically — the soft-delete condition comes from `TableMeta`, no manual filtering. `ToSql` takes the dialect implementation explicitly (`mysql.Spec{}`); passing none returns an error.
 
 ### 4. Execute
 
 ```go
 import (
     "github.com/lanceadd/gooq/db"
-    _ "github.com/lanceadd/gooq/drivers/mysql" // pgsql, sqlite: drivers/pgsql, drivers/sqlite
+    _ "github.com/lanceadd/gooq/drivers/mysql" // includes dialect/mysql; pgsql, sqlite: drivers/pgsql, drivers/sqlite
 )
 
 err := db.SetConfig(db.DefaultGroupName, db.Config{
@@ -217,9 +218,9 @@ dsl.Select(User.Id).From(User).Offset(20)             // MySQL: LIMIT 1844674407
 dsl.Select(User.Id).From(User).Page(2, 10)            // ... LIMIT 10 OFFSET 10（1-based pages）
 
 // Ordering: direction is part of the expression (Field.Asc()/Desc(), gooq.OrderAscExpr/DescExpr)
-dsl.Select(User.Id).From(User).Order(User.Age.Desc(), User.Id.Asc()).ToSql(gooq.DialectPgsql)
+dsl.Select(User.Id).From(User).Order(User.Age.Desc(), User.Id.Asc()).ToSql(pgsql.Spec{})
 // SELECT "user"."id" FROM "user" WHERE "user"."deleted_at" IS NULL ORDER BY "user"."age" DESC, "user"."id" ASC
-dsl.Select(User.Id).From(User).OrderDesc(fn.Count(User.Id))       // shorthand: wrap each with DESC
+dsl.Select(User.Id).From(User).OrderDesc(mysql.Count(User.Id))       // shorthand: wrap each with DESC
 // Order by expression / raw fragment — Order renders items as-is (NULLS etc. via Raw)
 dsl.Select(User.Id).From(User).OrderDesc(gooq.Raw("ABS(`user`.`age`)"))
 // ... ORDER BY ABS(`user`.`age`) DESC
@@ -253,14 +254,14 @@ User.Status.Eq("banned").Not()
 dsl.Select(User.Id).From(User).
     Where(User.Age.Gt(11).Or(User.Age.Lt(-1))).
     Where(User.Status.Eq("vip")).
-    ToSql(gooq.DialectMySQL)
+    ToSql(mysql.Spec{})
 // ... WHERE (`user`.`age` > ? OR `user`.`age` < ?) AND `user`.`status` = ? AND `user`.`deleted_at` IS NULL
 // args: []any{11, -1, "vip"}
 
 dsl.Select(User.Id).From(User).
     Where(User.Age.Lt(18).Or(User.Status.Eq("vip"))).
     Where(User.Name.Like("j%")).
-    ToSql(gooq.DialectMySQL)
+    ToSql(mysql.Spec{})
 // ... WHERE (`user`.`age` < ? OR `user`.`status` = ?) AND `user`.`name` LIKE ? AND `user`.`deleted_at` IS NULL
 // args: []any{18, "vip", "j%"}
 
@@ -292,7 +293,7 @@ dsl.Select(u.Id, r.Name).From(u).
     InnerJoin(ur).On(ur.UserId.EqExpr(u.Id)).
     InnerJoin(r).On(r.Id.EqExpr(ur.RoleId)).
     Where(r.Name.Eq("admin")).
-    ToSql(gooq.DialectMySQL)
+    ToSql(mysql.Spec{})
 // SELECT `u`.`id`, `r`.`name` FROM `user` AS `u` INNER JOIN `user_role` AS `ur` ON (`ur`.`user_id` = `u`.`id`) INNER JOIN `role` AS `r` ON (`r`.`id` = `ur`.`role_id`) WHERE (`r`.`name` = ?) AND `u`.`deleted_at` IS NULL AND `r`.`deleted_at` IS NULL
 
 // Self-join: two alias instances of the same table.
@@ -302,9 +303,9 @@ dsl.Select(u1.Id, u2.Id).From(u1).InnerJoin(u2).On(u1.Id.EqExpr(u2.Id))
 // SELECT `u1`.`id`, `u2`.`id` FROM `user` AS `u1` INNER JOIN `user` AS `u2` ON (`u1`.`id` = `u2`.`id`) WHERE `u1`.`deleted_at` IS NULL AND `u2`.`deleted_at` IS NULL
 
 // LATERAL derived tables. SQLite 3.46 does not support LATERAL and returns an error at render time.
-lt := dsl.Select(fn.Count(UserRole.UserId).As("cnt")).
+lt := dsl.Select(pgsql.Count(UserRole.UserId).As("cnt")).
     From(UserRole).Where(UserRole.UserId.EqExpr(u.Id)).As("lt")
-dsl.Select(u.Id, lt.Field("cnt")).From(u).LeftJoinLateral(lt).On(gooq.Raw("1 = 1")).ToSql(gooq.DialectPgsql)
+dsl.Select(u.Id, lt.Field("cnt")).From(u).LeftJoinLateral(lt).On(gooq.Raw("1 = 1")).ToSql(pgsql.Spec{})
 // ... LEFT JOIN LATERAL (SELECT COUNT("user_role"."user_id") AS "cnt" FROM "user_role" WHERE "user_role"."user_id" = "u"."id") AS "lt" ON 1 = 1 ...
 ```
 
@@ -338,18 +339,18 @@ dsl.Select(u.Id).From(u).Where(gooq.Exists(
 ### Grouping & aggregation
 
 ```go
-dsl.Select(User.Status, fn.Count(User.Id)).
+dsl.Select(User.Status, mysql.Count(User.Id)).
     From(User).
     Group(User.Status).
-    Having(gooq.Gt(fn.Count(User.Id), 2)).
-    ToSql(gooq.DialectMySQL)
+    Having(gooq.Gt(mysql.Count(User.Id), 2)).
+    ToSql(mysql.Spec{})
 // SELECT `user`.`status`, COUNT(`user`.`id`) FROM `user` WHERE `user`.`deleted_at` IS NULL GROUP BY `user`.`status` HAVING COUNT(`user`.`id`) > ?
 // args: []any{2}
 
 // Grouping extensions (dialect-aware: Rollup on MySQL/PG, Cube/GroupingSets PG-only — error on MySQL).
-dsl.Select(User.Status).From(User).GroupRollup(User.Status).ToSql(gooq.DialectMySQL)
+dsl.Select(User.Status).From(User).GroupRollup(User.Status).ToSql(mysql.Spec{})
 // ... GROUP BY `user`.`status` WITH ROLLUP
-dsl.Select(User.Status).From(User).GroupCube(User.Status).ToSql(gooq.DialectPgsql)
+dsl.Select(User.Status).From(User).GroupCube(User.Status).ToSql(pgsql.Spec{})
 // ... GROUP BY CUBE("user"."status")
 ```
 
@@ -370,7 +371,7 @@ dsl.Select(User.Id).From(User).
 
 // CTE / recursive CTE.
 dsl.With("adults", dsl.Select(User.Id).From(User).Where(User.Age.Gt(18))).
-    Fields(dsl.Cte("adults").Field("id")).From(dsl.Cte("adults")).ToSql(gooq.DialectPgsql)
+    Fields(dsl.Cte("adults").Field("id")).From(dsl.Cte("adults")).ToSql(pgsql.Spec{})
 // WITH adults AS (SELECT "user"."id" FROM "user" WHERE "user"."age" > $1 AND "user"."deleted_at" IS NULL) SELECT "adults"."id" FROM "adults"
 
 dsl.WithRecursive("t", dsl.Select(User.Id).From(User).Where(User.Id.Eq(1)))
@@ -380,35 +381,35 @@ dsl.WithRecursive("t", dsl.Select(User.Id).From(User).Where(User.Id.Eq(1)))
 ### Expressions & functions
 
 ```go
-// String / math / date / aggregate / general.
-fn.Concat(User.Name, gooq.Str(","), User.Status)   // CONCAT(`user`.`name`, ',', `user`.`status`)
-fn.Coalesce(User.Name, gooq.Str("unknown"))        // COALESCE(`user`.`name`, 'unknown')
-fn.Substring(User.Name, 1, 3)                      // SUBSTRING(`user`.`name`, ?, ?)
-fn.DateDiff(User.CreatedAt, fn.Now())        // DATEDIFF(`user`.`created_at`, NOW())
-fn.CountDistinct(User.Status)                      // COUNT(DISTINCT `user`.`status`)
+// Functions come from the dialect package of the target database (here mysql).
+mysql.Concat(User.Name, gooq.Str(","), User.Status)   // CONCAT(`user`.`name`, ',', `user`.`status`)
+mysql.Coalesce(User.Name, gooq.Str("unknown"))        // COALESCE(`user`.`name`, 'unknown')
+mysql.Substring(User.Name, 1, 3)                      // SUBSTRING(`user`.`name`, ?, ?)
+mysql.DateDiff(User.CreatedAt, mysql.Now())        // DATEDIFF(`user`.`created_at`, NOW())
+mysql.CountDistinct(User.Status)                      // COUNT(DISTINCT `user`.`status`)
 
-// Date formatting across dialects: one expression, per-dialect rendering.
-dsl.Select(fn.DateFormat(User.CreatedAt, "%Y-%m-%d")).From(User).ToSql(gooq.DialectMySQL)
+// Date formatting: each dialect package exports its own DateFormat.
+dsl.Select(mysql.DateFormat(User.CreatedAt, "%Y-%m-%d")).From(User).ToSql(mysql.Spec{})
 // SELECT DATE_FORMAT(`user`.`created_at`, '%Y-%m-%d') FROM ...
-dsl.Select(fn.DateFormat(User.CreatedAt, "%Y-%m-%d")).From(User).ToSql(gooq.DialectPgsql)
+dsl.Select(pgsql.DateFormat(User.CreatedAt, "%Y-%m-%d")).From(User).ToSql(pgsql.Spec{})
 // SELECT TO_CHAR("user"."created_at", 'YYYY-MM-DD') FROM ...
-dsl.Select(fn.DateFormat(User.CreatedAt, "%Y-%m-%d")).From(User).ToSql(gooq.DialectSQLite)
+dsl.Select(sqlite.DateFormat(User.CreatedAt, "%Y-%m-%d")).From(User).ToSql(sqlite.Spec{})
 // SELECT strftime('%Y-%m-%d', "user"."created_at") FROM ...
 
-// String aggregation (MySQL GROUP_CONCAT / PG STRING_AGG / SQLite GROUP_CONCAT).
-fn.GroupConcat(fn.GroupConcatOptions{
+// String aggregation (MySQL GROUP_CONCAT / PG STRING_AGG / SQLite GROUP_CONCAT), exported per dialect package.
+mysql.GroupConcat(mysql.GroupConcatOptions{
     Field: User.Name, Separator: "-", OrderBy: []gooq.Expression{User.Name.Asc()},
 }).ToSql(...)  // GROUP_CONCAT(`user`.`name` ORDER BY `user`.`name` ASC SEPARATOR '-')
 
 // Window functions.
-fn.Rank().Over([]gooq.Expression{User.Status}, []gooq.Expression{User.Age.Desc()}).As("r")
+mysql.Rank().Over([]gooq.Expression{User.Status}, []gooq.Expression{User.Age.Desc()}).As("r")
 // RANK() OVER (PARTITION BY `user`.`status` ORDER BY `user`.`age` DESC) AS `r`
-fn.RowNumber().Over(nil, []gooq.Expression{User.Id.Asc()})
+mysql.RowNumber().Over(nil, []gooq.Expression{User.Id.Asc()})
 // ROW_NUMBER() OVER (ORDER BY `user`.`id` ASC)
-fn.Sum(User.Age).OverFrame(
+mysql.Sum(User.Age).OverFrame(
     []gooq.Expression{User.Status},
     []gooq.Expression{User.Id.Asc()},
-    fn.RowsFrame("UNBOUNDED PRECEDING", "CURRENT ROW"),
+    gooq.RowsFrame("UNBOUNDED PRECEDING", "CURRENT ROW"),
 )
 // SUM(`user`.`age`) OVER (PARTITION BY `user`.`status` ORDER BY `user`.`id` ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
 
@@ -429,14 +430,14 @@ User.Age.Cast(gooq.LocalTypeString)             // CAST(`user`.`age` AS CHAR)（
 gooq.Raw("JSON_EXTRACT(data, ?)", "$.name")
 dsl.Select(User.Id).From(User).Where(gooq.Raw("age > ?", 18))
 
-// Generic functions render NAME(args...) as-is (no dialect awareness).
-dsl.Select(fn.New("JSON_EXTRACT", User.Name, gooq.Str("$.key"))).From(User)
+// Custom or generic functions: gooq.NewFunc renders NAME(args...) as-is.
+dsl.Select(gooq.NewFunc("JSON_EXTRACT", User.Name, gooq.Str("$.key"))).From(User)
 // SELECT JSON_EXTRACT(`user`.`name`, '$.key') FROM ...
 
 // Attach a dialect render strategy to any FuncExpr (instance-scoped, no global registry):
-concatPipe := fn.New("CONCAT", User.Name, gooq.Str("-x")).
+concatPipe := gooq.NewFunc("CONCAT", User.Name, gooq.Str("-x")).
     RenderWith(func(rc *gooq.RenderContext, argsSQL []string) string {
-        if rc.Dialect() == gooq.DialectPgsql {
+        if rc.Dialect() == pgsql.Dialect {
             return "(" + argsSQL[0] + " || " + argsSQL[1] + ")"
         }
         return "CONCAT(" + argsSQL[0] + ", " + argsSQL[1] + ")"
@@ -447,13 +448,13 @@ concatPipe := fn.New("CONCAT", User.Name, gooq.Str("-x")).
 ### Row locks
 
 ```go
-dsl.Select(User.Id).From(User).LockForUpdate().ToSql(gooq.DialectMySQL)   // ... FOR UPDATE
-dsl.Select(User.Id).From(User).LockInShareMode().ToSql(gooq.DialectMySQL) // ... LOCK IN SHARE MODE
-dsl.Select(User.Id).From(User).LockInShareMode().ToSql(gooq.DialectPgsql) // ... FOR SHARE
-dsl.Select(User.Id).From(User).LockForUpdate().ToSql(gooq.DialectSQLite)  // ignored on SQLite
-dsl.Select(User.Id).From(User).LockForUpdate().SkipLocked().ToSql(gooq.DialectMySQL)
+dsl.Select(User.Id).From(User).LockForUpdate().ToSql(mysql.Spec{})   // ... FOR UPDATE
+dsl.Select(User.Id).From(User).LockInShareMode().ToSql(mysql.Spec{}) // ... LOCK IN SHARE MODE
+dsl.Select(User.Id).From(User).LockInShareMode().ToSql(pgsql.Spec{}) // ... FOR SHARE
+dsl.Select(User.Id).From(User).LockForUpdate().ToSql(sqlite.Spec{})  // ignored on SQLite
+dsl.Select(User.Id).From(User).LockForUpdate().SkipLocked().ToSql(mysql.Spec{})
 // ... FOR UPDATE SKIP LOCKED
-dsl.Select(User.Id).From(User).LockForUpdate().NoWait().ToSql(gooq.DialectPgsql)
+dsl.Select(User.Id).From(User).LockForUpdate().NoWait().ToSql(pgsql.Spec{})
 // ... FOR UPDATE NOWAIT
 ```
 
@@ -512,9 +513,9 @@ dsl.Update(User).ValuesOf(
 
 // Multi-table update (MySQL JOIN / PostgreSQL, SQLite, and Dameng FROM).
 u := User.As("u"); r := Role.As("r")
-dsl.Update(u).Set(u.Status, "vip").InnerJoin(r).On(r.Id.EqExpr(u.Id)).ToSql(gooq.DialectMySQL)
+dsl.Update(u).Set(u.Status, "vip").InnerJoin(r).On(r.Id.EqExpr(u.Id)).ToSql(mysql.Spec{})
 // UPDATE `user` AS `u` INNER JOIN `role` AS `r` ON `r`.`id` = `u`.`id` SET `status` = ?
-dsl.Update(u).Set(u.Status, "vip").InnerJoin(r).On(r.Id.EqExpr(u.Id)).ToSql(gooq.DialectPgsql)
+dsl.Update(u).Set(u.Status, "vip").InnerJoin(r).On(r.Id.EqExpr(u.Id)).ToSql(pgsql.Spec{})
 // UPDATE "user" AS "u" SET "status" = $1 FROM "role" AS "r" WHERE "r"."id" = "u"."id"
 // Any LEFT / RIGHT / FULL join makes PostgreSQL, GaussDB, SQLite, and Dameng return an error at render time.
 // MySQL keeps the outer join and writes it before SET.
@@ -546,29 +547,29 @@ dsl.Delete(User).Where(User.Id.In(1, 2)).Exec(ctx)
 ```go
 // MySQL: DoUpdate writes the given value. OnConflictKey is optional.
 dsl.Insert(User).Columns(User.Name, User.Age).Values("a", 1).
-    OnConflictKey(User.Id).DoUpdate(User.Name, "x").ToSql(gooq.DialectMySQL)
+    OnConflictKey(User.Id).DoUpdate(User.Name, "x").ToSql(mysql.Spec{})
 // INSERT INTO `user` (`name`, `age`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `name` = ?
 
 // Write the value from this insert: VALUES(col) on MySQL, EXCLUDED.col on PostgreSQL / SQLite.
 dsl.Insert(User).Columns(User.Name, User.Age).Values("a", 1).
-    DoUpdate(User.Name, gooq.Excluded(User.Name)).ToSql(gooq.DialectMySQL)
+    DoUpdate(User.Name, gooq.Excluded(User.Name)).ToSql(mysql.Spec{})
 // INSERT INTO `user` (`name`, `age`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `name` = VALUES(`name`)
 
 // MySQL: INSERT IGNORE.
-dsl.Insert(User).Columns(User.Name).Values("a").DoNothing().ToSql(gooq.DialectMySQL)
+dsl.Insert(User).Columns(User.Name).Values("a").DoNothing().ToSql(mysql.Spec{})
 // INSERT IGNORE INTO `user` (`name`) VALUES (?)
 
 // PG: ON CONFLICT.
 dsl.Insert(User).Columns(User.Name, User.Age).Values("a", 1).
-    OnConflictKey(User.Id).DoUpdate(User.Name, "x").ToSql(gooq.DialectPgsql)
+    OnConflictKey(User.Id).DoUpdate(User.Name, "x").ToSql(pgsql.Spec{})
 // INSERT INTO "user" ("name", "age") VALUES ($1, $2) ON CONFLICT ("id") DO UPDATE SET "name" = $3
 dsl.Insert(User).Columns(User.Name).Values("a").
-    OnConflictKey(User.Id).DoNothing().ToSql(gooq.DialectPgsql)
+    OnConflictKey(User.Id).DoNothing().ToSql(pgsql.Spec{})
 // INSERT INTO "user" ("name") VALUES ($1) ON CONFLICT ("id") DO NOTHING
 
 // Returning: PostgreSQL, GaussDB, and SQLite; MySQL and Dameng return an error.
 dsl.Update(User).Set(User.Status, "vip").Where(User.Id.Eq(1)).
-    Returning(User.Id).ToSql(gooq.DialectPgsql)
+    Returning(User.Id).ToSql(pgsql.Spec{})
 // UPDATE "user" SET "status" = $1 WHERE "user"."id" = $2 RETURNING "user"."id"
 ```
 
@@ -583,7 +584,7 @@ rows, err := dsl.Select(User.AllFields()).From(User).
 err = rows.Structs(&users)
 
 var count int64
-err = dsl.Select(fn.Count(User.Id)).From(User).Value(ctx, &count)
+err = dsl.Select(mysql.Count(User.Id)).From(User).Value(ctx, &count)
 
 // One column. time.Time and sql.Null* are cells, so they use Value or Column.
 // A row struct uses Row and db.Record.Struct.
@@ -717,10 +718,12 @@ total, err = dsl.SelectFrom(User).Where(User.Status.Eq("vip")).
 | sqlite | `?` | `"` | LIMIT |
 | dm | `?` | `"` (uppercase) | LIMIT |
 
+Each database has its own package under `dialect/` (for example `dialect/mysql`, package `mysql`). Pass its `Spec` value to `ToSql` (`ToSql(mysql.Spec{})`) or to a driver; there is no global dialect registry. Every dialect package exports the `Dialect` name constant, its `Spec`, and its full function set.
+
 ### Custom dialects
 
-- `ToSql` requires a registered `DialectSpec`. An unknown dialect returns an error. Embed `MySQLDialect`, `PostgresDialect`, or `SQLiteDialect` and override the methods that differ, then call `RegisterDialect`.
-- `DialectSpec` covers statement shape: pagination, row locks, `JOIN` rewrites, upsert, delete, multi-table `UPDATE` (`RenderUpdate`), and existence queries (`RenderExists`). Function SQL such as `DATE_FORMAT`, `GROUP_CONCAT`, `IFNULL`, `CURDATE`, `DATE_ADD`, `DATEDIFF`, `ROUND`, and `MEDIAN` stays on the concrete dialect type. A dialect that does not implement one returns `dialect %q does not support ...` from `ToSql`. SQLite upsert uses `ON CONFLICT`.
+- A custom dialect implements `DialectSpec`. Embed `mysql.Spec`, `pgsql.Spec`, or `sqlite.Spec` and override the methods that differ, then pass the spec value to `ToSql` (or return it from a custom `db.Driver`). A nil or unnamed spec fails with `dialect is required`.
+- `DialectSpec` covers statement shape: pagination, row locks, `JOIN` rewrites, upsert, delete, multi-table `UPDATE` (`RenderUpdate`), and existence queries (`RenderExists`). Function SQL such as `DATE_FORMAT`, `GROUP_CONCAT`, `IFNULL`, `CURDATE`, `DATE_ADD`, `DATEDIFF`, `ROUND`, and `MEDIAN` is exported by each dialect package as ordinary functions, not on `DialectSpec`; SQLite does not export `Median`. SQLite upsert uses `ON CONFLICT`.
 - Custom dialects with positional placeholders must keep argument order aligned with SQL text:
   - Implement `UpdateJoinsBeforeSet() bool` when `UPDATE` writes `JOIN` before `SET` (the MySQL dialect does).
   - Implement `FoldIdent() bool` when the database treats identifiers case-insensitively; tenant write checks use it. Numbered placeholders (`$n`) need neither.
@@ -730,7 +733,7 @@ total, err = dsl.SelectFrom(User).Where(User.Status.Eq("vip")).
 
 ### Drivers
 
-- Opening a connection requires a blank import of the matching driver package (`drivers/mysql`, `drivers/mariadb`, `drivers/tidb`, `drivers/oceanbase`, `drivers/pgsql`, `drivers/gaussdb`, `drivers/dm`, `drivers/sqlite`). The driver registers itself with `db.Register`. `gooq-gen` imports these drivers.
+- Opening a connection requires a blank import of the matching driver package (`drivers/mysql`, `drivers/mariadb`, `drivers/tidb`, `drivers/oceanbase`, `drivers/pgsql`, `drivers/gaussdb`, `drivers/dm`, `drivers/sqlite`). The driver registers itself with `db.Register` and imports its dialect package, so the blank import supplies both the connection and the dialect. Offline rendering only needs the `dialect/<db>` package. `gooq-gen` imports these drivers.
 
 ### Dialect notes
 
@@ -962,12 +965,12 @@ A sharded table also gets `table/<logical>.sharding.go` (`RegisterXxxSharding`, 
 - Shard groups: `hack/gooq.tables.yaml`, maintained with `gooq-gen tables init`, `tables check`, and `tables diff`. See [Sharding](#sharding) for the format and ignore rules.
 - `model/<logical>.model.go` defines `UserModel`, a plain struct tagged with `json` and `orm` for `db.Result.Structs` and JSON. `model/<logical>.record.go` defines `UserRecord`, whose fields are `gooq.Property[T]`. `model.NewUserRecord().SetName("john")` marks columns for `ValuesOf`. Nullable columns also get `SetXxxNull`. `ToModel()` copies set values into `UserModel`. `NewUserRecordFrom` marks every column from a `UserModel`.
 - Metadata derivation: primary key (`PRI`), auto-increment, soft delete (columns folding to `deletedat` or `deleteat`, such as `deleted_at` / `delete_at`), unique (`UNI`), `LocalType` markers; field naming (`id` → `Id`, matching `gf gen dao` output); a column whose name collides with a generated field or method fails generation and reports the column and the conflicting declaration.
-- Built-in connection drivers live in `drivers/mysql`, `drivers/mariadb`, `drivers/tidb`, `drivers/oceanbase`, `drivers/pgsql`, `drivers/gaussdb`, `drivers/dm`, and `drivers/sqlite`. `gooq-gen` imports them. Library code blank-imports the one it uses. Link prefixes are `mysql`, `mariadb`, `tidb`, `oceanbase`, `pgsql`/`postgres`, `gaussdb`, `dm`, and `sqlite`.
+- Built-in connection drivers live in `drivers/mysql`, `drivers/mariadb`, `drivers/tidb`, `drivers/oceanbase`, `drivers/pgsql`, `drivers/gaussdb`, `drivers/dm`, and `drivers/sqlite`. `gooq-gen` imports them. Library code blank-imports the driver it uses (a driver imports its dialect package) or just `dialect/<db>` for offline rendering. Link prefixes are `mysql`, `mariadb`, `tidb`, `oceanbase`, `pgsql`/`postgres`, `gaussdb`, `dm`, and `sqlite`.
 
 ## Testing
 
 ```bash
-go test ./... -count=1                  # core packages: rendering, dsl, db, fn, drivers
+go test ./... -count=1                  # core packages: rendering, dsl, db, dialect, drivers
 cd cmd/gooq-gen && go test ./...        # gooq-gen end-to-end (sqlite)
 
 # Live driver suites are behind build tags and read the link from an env var.

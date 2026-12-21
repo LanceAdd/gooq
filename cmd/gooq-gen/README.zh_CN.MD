@@ -175,7 +175,7 @@ gooq:
 
 `main.go` 导入了 `drivers/mysql`、`mariadb`、`tidb`、`oceanbase`、`pgsql`、`gaussdb`、`dm`、`sqlite`。链接前缀是 `mysql`、`mariadb`、`tidb`、`oceanbase`、`pgsql`/`postgres`、`gaussdb`、`dm`、`sqlite`。
 
-其他数据库实现 `db.Driver`，在 `init` 中调用 `db.Register`，再从 `main.go` 空白导入。渲染差异实现 `gooq.DialectSpec` 并调用 `gooq.RegisterDialect`。
+其他数据库实现 `db.Driver`，在 `init` 中调用 `db.Register`，再从 `main.go` 空白导入。SQL 渲染放在 `dialect/<db>` 包里，其 `Spec` 实现 `gooq.DialectSpec`，驱动包导入它并在 `Dialect()` 中返回该实现。
 
 ## 测试
 

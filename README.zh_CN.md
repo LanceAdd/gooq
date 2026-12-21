@@ -6,9 +6,9 @@
 
 - **类型安全** — `Field[T]` 在编译期携带列类型，`User.Age.Gt(18)` 编译通过，`User.Age.Gt("x")` 直接报错。
 - **离线渲染** — `ToSql(dialect)` 在任何环境产出 SQL + 参数，不连库；执行可用标准库或 `gooq/db`。
-- **方言感知** — MySQL / MariaDB / TiDB / OceanBase / PostgreSQL / GaussDB / 达梦 / SQLite 各自实现 `DialectSpec`。新方言整体注册。连接驱动通过 `db.Register` 单独注册。
+- **方言感知** — MySQL / MariaDB / TiDB / OceanBase / PostgreSQL / GaussDB / 达梦 / SQLite 各有独立 `dialect/<db>` 包实现 `DialectSpec`；把它导出的 `Spec` 值（如 `mysql.Spec{}`）传给 `ToSql` 或驱动即可。新方言实现 `DialectSpec` 后同样直接传入。连接驱动通过 `db.Register` 单独注册。
 - **运行时零猜测** — 软删除自动条件、全列派生来自生成期静态化的 `TableMeta`。INSERT 和 UPDATE 只写被设置过的列。
-- **分层子包** — `gooq`（核心：字段/表/表达式语言/方言与渲染契约）、`gooq/db`（连接、事务、扫描）、`gooq/dsl`（查询与 DML 构建器）、`gooq/fn`（函数库）；生成代码只依赖 `gooq`。
+- **分层子包** — `gooq`（核心：字段/表/表达式语言/渲染契约）、`gooq/db`（连接、事务、扫描）、`gooq/dsl`（查询与 DML 构建器）、`gooq/dialect/<db>`（每库一包：方言规格与函数）；生成代码只依赖 `gooq`。
 
 下文所有示例的渲染输出均来自测试断言，可直接运行验证。
 
@@ -65,7 +65,7 @@
 - 分组与排序：`ROLLUP` / `CUBE` / `GROUPING SETS`、`HAVING`、`DISTINCT`、按表达式排序、`LIMIT` / `OFFSET` / `Page`。
 - 行锁：`FOR UPDATE`、共享锁、`SKIP LOCKED`、`NOWAIT`（方言支持时）。
 - 表达式：算术、`CASE`、`CAST`、带参数的 `Raw`、自定义 `Expression` 节点。
-- 函数（`fn`）：字符串、数学、日期、聚合、窗口、`FILTER`、`GROUP_CONCAT`、方言感知的 `DATE_FORMAT`。
+- 函数（`dialect/<db>`）：字符串、数学、日期、聚合、窗口、`FILTER`、`GROUP_CONCAT`、`DATE_FORMAT`。每个数据库包导出该方言的全套函数（如 `mysql.Count`、`pgsql.DateFormat`）；SQLite 不提供 `Median`。
 
 **DML**
 - INSERT：位置值、生成记录、分批提交、`INSERT ... SELECT`。
@@ -89,8 +89,8 @@
 - 校验：构建期错误、方言能力检查、不支持的功能在执行前失败。
 
 **方言与工具**
-- 内置 MySQL、MariaDB、TiDB、OceanBase、PostgreSQL、GaussDB、达梦、SQLite 八种方言；支持自定义 `DialectSpec` 和可选能力接口。
-- 内置对应驱动；支持自定义 `db.Driver` 注册。
+- 内置 MySQL、MariaDB、TiDB、OceanBase、PostgreSQL、GaussDB、达梦、SQLite 八种方言，分别在各 `dialect/<db>` 包中；支持自定义 `DialectSpec` 和可选能力接口。
+- 内置对应驱动且各自返回同方言包的 `Spec`，空导入驱动同时提供连接与方言；支持自定义 `db.Driver` 注册。
 - `gooq-gen`：类型化 table/model、自定义模板、分片分组、租户列、`tables init/check/diff`、动态分片忽略规则。
 
 ## 快速开始
@@ -163,8 +163,9 @@ func (t *UserTable) Clone() *UserTable             { return newUserTable() }
 
 ```go
 import (
-    "github.com/lanceadd/gooq"     // 核心：Field/Table/Expression/Dialect
-    "github.com/lanceadd/gooq/dsl" // 构建器：Select/Insert/Update/Delete
+    "github.com/lanceadd/gooq"               // 核心：Field/Table/Expression
+    "github.com/lanceadd/gooq/dialect/mysql" // 方言：SQL 渲染与函数
+    "github.com/lanceadd/gooq/dsl"           // 构建器：Select/Insert/Update/Delete
 )
 
 sql, args, err := dsl.Select(User.Id, User.Name).
@@ -172,19 +173,19 @@ sql, args, err := dsl.Select(User.Id, User.Name).
     Where(User.Age.Gt(18)).
     Order(User.Id.Desc()).
     Limit(10).
-    ToSql(gooq.DialectMySQL)
+    ToSql(mysql.Spec{})
 // sql:  SELECT `user`.`id`, `user`.`name` FROM `user` WHERE (`user`.`age` > ?) AND `user`.`deleted_at` IS NULL ORDER BY `user`.`id` DESC LIMIT 10
 // args: []any{18}
 ```
 
-`deleted_at IS NULL` 自动出现——软删条件来自 `TableMeta`，无需手动过滤。`ToSql()` 不传方言时默认 MySQL 渲染。
+`deleted_at IS NULL` 自动出现——软删条件来自 `TableMeta`，无需手动过滤。`ToSql` 必须传方言实现（`mysql.Spec{}`），不传直接报错。
 
 ### 4. 执行
 
 ```go
 import (
     "github.com/lanceadd/gooq/db"
-    _ "github.com/lanceadd/gooq/drivers/mysql" // pgsql、sqlite 分别是 drivers/pgsql、drivers/sqlite
+    _ "github.com/lanceadd/gooq/drivers/mysql" // 自带 dialect/mysql；pgsql、sqlite 分别是 drivers/pgsql、drivers/sqlite
 )
 
 err := db.SetConfig(db.DefaultGroupName, db.Config{
@@ -216,9 +217,9 @@ dsl.Select(User.Id).From(User).Offset(20)             // MySQL: LIMIT 1844674407
 dsl.Select(User.Id).From(User).Page(2, 10)            // ... LIMIT 10 OFFSET 10（页码从 1 起）
 
 // 排序：方向属于表达式本身（Field.Asc()/Desc()、gooq.OrderAscExpr/DescExpr）
-dsl.Select(User.Id).From(User).Order(User.Age.Desc(), User.Id.Asc()).ToSql(gooq.DialectPgsql)
+dsl.Select(User.Id).From(User).Order(User.Age.Desc(), User.Id.Asc()).ToSql(pgsql.Spec{})
 // SELECT "user"."id" FROM "user" WHERE "user"."deleted_at" IS NULL ORDER BY "user"."age" DESC, "user"."id" ASC
-dsl.Select(User.Id).From(User).OrderDesc(fn.Count(User.Id))       // 糖：逐条包装 DESC
+dsl.Select(User.Id).From(User).OrderDesc(mysql.Count(User.Id))       // 糖：逐条包装 DESC
 // 表达式/片段排序 —— Order 原样渲染（NULLS 等语法用 Raw 表达）
 dsl.Select(User.Id).From(User).OrderDesc(gooq.Raw("ABS(`user`.`age`)"))
 // ... ORDER BY ABS(`user`.`age`) DESC
@@ -252,14 +253,14 @@ User.Status.Eq("banned").Not()
 dsl.Select(User.Id).From(User).
     Where(User.Age.Gt(11).Or(User.Age.Lt(-1))).
     Where(User.Status.Eq("vip")).
-    ToSql(gooq.DialectMySQL)
+    ToSql(mysql.Spec{})
 // ... WHERE (`user`.`age` > ? OR `user`.`age` < ?) AND `user`.`status` = ? AND `user`.`deleted_at` IS NULL
 // args: []any{11, -1, "vip"}
 
 dsl.Select(User.Id).From(User).
     Where(User.Age.Lt(18).Or(User.Status.Eq("vip"))).
     Where(User.Name.Like("j%")).
-    ToSql(gooq.DialectMySQL)
+    ToSql(mysql.Spec{})
 // ... WHERE (`user`.`age` < ? OR `user`.`status` = ?) AND `user`.`name` LIKE ? AND `user`.`deleted_at` IS NULL
 // args: []any{18, "vip", "j%"}
 
@@ -290,7 +291,7 @@ dsl.Select(u.Id, r.Name).From(u).
     InnerJoin(ur).On(ur.UserId.EqExpr(u.Id)).
     InnerJoin(r).On(r.Id.EqExpr(ur.RoleId)).
     Where(r.Name.Eq("admin")).
-    ToSql(gooq.DialectMySQL)
+    ToSql(mysql.Spec{})
 // SELECT `u`.`id`, `r`.`name` FROM `user` AS `u` INNER JOIN `user_role` AS `ur` ON (`ur`.`user_id` = `u`.`id`) INNER JOIN `role` AS `r` ON (`r`.`id` = `ur`.`role_id`) WHERE (`r`.`name` = ?) AND `u`.`deleted_at` IS NULL AND `r`.`deleted_at` IS NULL
 
 // 自连接：同一表的两个别名实例。
@@ -300,9 +301,9 @@ dsl.Select(u1.Id, u2.Id).From(u1).InnerJoin(u2).On(u1.Id.EqExpr(u2.Id))
 // SELECT `u1`.`id`, `u2`.`id` FROM `user` AS `u1` INNER JOIN `user` AS `u2` ON (`u1`.`id` = `u2`.`id`) WHERE `u1`.`deleted_at` IS NULL AND `u2`.`deleted_at` IS NULL
 
 // LATERAL 派生表。SQLite 3.46 不支持 LATERAL，渲染期返回错误。
-lt := dsl.Select(fn.Count(UserRole.UserId).As("cnt")).
+lt := dsl.Select(pgsql.Count(UserRole.UserId).As("cnt")).
     From(UserRole).Where(UserRole.UserId.EqExpr(u.Id)).As("lt")
-dsl.Select(u.Id, lt.Field("cnt")).From(u).LeftJoinLateral(lt).On(gooq.Raw("1 = 1")).ToSql(gooq.DialectPgsql)
+dsl.Select(u.Id, lt.Field("cnt")).From(u).LeftJoinLateral(lt).On(gooq.Raw("1 = 1")).ToSql(pgsql.Spec{})
 // ... LEFT JOIN LATERAL (SELECT COUNT("user_role"."user_id") AS "cnt" FROM "user_role" WHERE "user_role"."user_id" = "u"."id") AS "lt" ON 1 = 1 ...
 ```
 
@@ -336,18 +337,18 @@ dsl.Select(u.Id).From(u).Where(gooq.Exists(
 ### 分组聚合
 
 ```go
-dsl.Select(User.Status, fn.Count(User.Id)).
+dsl.Select(User.Status, mysql.Count(User.Id)).
     From(User).
     Group(User.Status).
-    Having(gooq.Gt(fn.Count(User.Id), 2)).
-    ToSql(gooq.DialectMySQL)
+    Having(gooq.Gt(mysql.Count(User.Id), 2)).
+    ToSql(mysql.Spec{})
 // SELECT `user`.`status`, COUNT(`user`.`id`) FROM `user` WHERE `user`.`deleted_at` IS NULL GROUP BY `user`.`status` HAVING COUNT(`user`.`id`) > ?
 // args: []any{2}
 
 // 分组扩展（方言感知：Rollup 支持 MySQL/PG，Cube/GroupingSets 仅 PG，MySQL 渲染报错）。
-dsl.Select(User.Status).From(User).GroupRollup(User.Status).ToSql(gooq.DialectMySQL)
+dsl.Select(User.Status).From(User).GroupRollup(User.Status).ToSql(mysql.Spec{})
 // ... GROUP BY `user`.`status` WITH ROLLUP
-dsl.Select(User.Status).From(User).GroupCube(User.Status).ToSql(gooq.DialectPgsql)
+dsl.Select(User.Status).From(User).GroupCube(User.Status).ToSql(pgsql.Spec{})
 // ... GROUP BY CUBE("user"."status")
 ```
 
@@ -367,7 +368,7 @@ dsl.Select(User.Id).From(User).
 
 // CTE / 递归 CTE。
 dsl.With("adults", dsl.Select(User.Id).From(User).Where(User.Age.Gt(18))).
-    Fields(dsl.Cte("adults").Field("id")).From(dsl.Cte("adults")).ToSql(gooq.DialectPgsql)
+    Fields(dsl.Cte("adults").Field("id")).From(dsl.Cte("adults")).ToSql(pgsql.Spec{})
 // WITH adults AS (SELECT "user"."id" FROM "user" WHERE "user"."age" > $1 AND "user"."deleted_at" IS NULL) SELECT "adults"."id" FROM "adults"
 
 dsl.WithRecursive("t", dsl.Select(User.Id).From(User).Where(User.Id.Eq(1)))
@@ -377,35 +378,35 @@ dsl.WithRecursive("t", dsl.Select(User.Id).From(User).Where(User.Id.Eq(1)))
 ### 表达式与函数
 
 ```go
-// 字符串 / 数学 / 日期 / 聚合 / 通用。
-fn.Concat(User.Name, gooq.Str(","), User.Status)   // CONCAT(`user`.`name`, ',', `user`.`status`)
-fn.Coalesce(User.Name, gooq.Str("unknown"))        // COALESCE(`user`.`name`, 'unknown')
-fn.Substring(User.Name, 1, 3)                      // SUBSTRING(`user`.`name`, ?, ?)
-fn.DateDiff(User.CreatedAt, fn.Now())        // DATEDIFF(`user`.`created_at`, NOW())
-fn.CountDistinct(User.Status)                      // COUNT(DISTINCT `user`.`status`)
+// 函数来自目标数据库的方言包（这里是 mysql）。
+mysql.Concat(User.Name, gooq.Str(","), User.Status)   // CONCAT(`user`.`name`, ',', `user`.`status`)
+mysql.Coalesce(User.Name, gooq.Str("unknown"))        // COALESCE(`user`.`name`, 'unknown')
+mysql.Substring(User.Name, 1, 3)                      // SUBSTRING(`user`.`name`, ?, ?)
+mysql.DateDiff(User.CreatedAt, mysql.Now())        // DATEDIFF(`user`.`created_at`, NOW())
+mysql.CountDistinct(User.Status)                      // COUNT(DISTINCT `user`.`status`)
 
-// 日期格式化跨方言：同一种写法，三个库各自渲染。
-dsl.Select(fn.DateFormat(User.CreatedAt, "%Y-%m-%d")).From(User).ToSql(gooq.DialectMySQL)
+// 日期格式化：每个方言包各自导出 DateFormat。
+dsl.Select(mysql.DateFormat(User.CreatedAt, "%Y-%m-%d")).From(User).ToSql(mysql.Spec{})
 // SELECT DATE_FORMAT(`user`.`created_at`, '%Y-%m-%d') FROM ...
-dsl.Select(fn.DateFormat(User.CreatedAt, "%Y-%m-%d")).From(User).ToSql(gooq.DialectPgsql)
+dsl.Select(pgsql.DateFormat(User.CreatedAt, "%Y-%m-%d")).From(User).ToSql(pgsql.Spec{})
 // SELECT TO_CHAR("user"."created_at", 'YYYY-MM-DD') FROM ...
-dsl.Select(fn.DateFormat(User.CreatedAt, "%Y-%m-%d")).From(User).ToSql(gooq.DialectSQLite)
+dsl.Select(sqlite.DateFormat(User.CreatedAt, "%Y-%m-%d")).From(User).ToSql(sqlite.Spec{})
 // SELECT strftime('%Y-%m-%d', "user"."created_at") FROM ...
 
-// 字符串聚合（MySQL GROUP_CONCAT / PG STRING_AGG / SQLite GROUP_CONCAT）。
-fn.GroupConcat(fn.GroupConcatOptions{
+// 字符串聚合（MySQL GROUP_CONCAT / PG STRING_AGG / SQLite GROUP_CONCAT），按方言包导出。
+mysql.GroupConcat(mysql.GroupConcatOptions{
     Field: User.Name, Separator: "-", OrderBy: []gooq.Expression{User.Name.Asc()},
 }).ToSql(...)  // GROUP_CONCAT(`user`.`name` ORDER BY `user`.`name` ASC SEPARATOR '-')
 
 // 窗口函数。
-fn.Rank().Over([]gooq.Expression{User.Status}, []gooq.Expression{User.Age.Desc()}).As("r")
+mysql.Rank().Over([]gooq.Expression{User.Status}, []gooq.Expression{User.Age.Desc()}).As("r")
 // RANK() OVER (PARTITION BY `user`.`status` ORDER BY `user`.`age` DESC) AS `r`
-fn.RowNumber().Over(nil, []gooq.Expression{User.Id.Asc()})
+mysql.RowNumber().Over(nil, []gooq.Expression{User.Id.Asc()})
 // ROW_NUMBER() OVER (ORDER BY `user`.`id` ASC)
-fn.Sum(User.Age).OverFrame(
+mysql.Sum(User.Age).OverFrame(
     []gooq.Expression{User.Status},
     []gooq.Expression{User.Id.Asc()},
-    fn.RowsFrame("UNBOUNDED PRECEDING", "CURRENT ROW"),
+    gooq.RowsFrame("UNBOUNDED PRECEDING", "CURRENT ROW"),
 )
 // SUM(`user`.`age`) OVER (PARTITION BY `user`.`status` ORDER BY `user`.`id` ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
 
@@ -426,14 +427,14 @@ User.Age.Cast(gooq.LocalTypeString)             // CAST(`user`.`age` AS CHAR)（
 gooq.Raw("JSON_EXTRACT(data, ?)", "$.name")
 dsl.Select(User.Id).From(User).Where(gooq.Raw("age > ?", 18))
 
-// 通用函数按 NAME(args...) 原样渲染（无方言感知）。
-dsl.Select(fn.New("JSON_EXTRACT", User.Name, gooq.Str("$.key"))).From(User)
+// 自定义或通用函数：gooq.NewFunc 按 NAME(args...) 原样渲染。
+dsl.Select(gooq.NewFunc("JSON_EXTRACT", User.Name, gooq.Str("$.key"))).From(User)
 // SELECT JSON_EXTRACT(`user`.`name`, '$.key') FROM ...
 
 // 任意 FuncExpr 可挂方言渲染策略（实例级，无全局注册表）：
-concatPipe := fn.New("CONCAT", User.Name, gooq.Str("-x")).
+concatPipe := gooq.NewFunc("CONCAT", User.Name, gooq.Str("-x")).
     RenderWith(func(rc *gooq.RenderContext, argsSQL []string) string {
-        if rc.Dialect() == gooq.DialectPgsql {
+        if rc.Dialect() == pgsql.Dialect {
             return "(" + argsSQL[0] + " || " + argsSQL[1] + ")"
         }
         return "CONCAT(" + argsSQL[0] + ", " + argsSQL[1] + ")"
@@ -444,13 +445,13 @@ concatPipe := fn.New("CONCAT", User.Name, gooq.Str("-x")).
 ### 行锁
 
 ```go
-dsl.Select(User.Id).From(User).LockForUpdate().ToSql(gooq.DialectMySQL)   // ... FOR UPDATE
-dsl.Select(User.Id).From(User).LockInShareMode().ToSql(gooq.DialectMySQL) // ... LOCK IN SHARE MODE
-dsl.Select(User.Id).From(User).LockInShareMode().ToSql(gooq.DialectPgsql) // ... FOR SHARE
-dsl.Select(User.Id).From(User).LockForUpdate().ToSql(gooq.DialectSQLite)  // SQLite 忽略
-dsl.Select(User.Id).From(User).LockForUpdate().SkipLocked().ToSql(gooq.DialectMySQL)
+dsl.Select(User.Id).From(User).LockForUpdate().ToSql(mysql.Spec{})   // ... FOR UPDATE
+dsl.Select(User.Id).From(User).LockInShareMode().ToSql(mysql.Spec{}) // ... LOCK IN SHARE MODE
+dsl.Select(User.Id).From(User).LockInShareMode().ToSql(pgsql.Spec{}) // ... FOR SHARE
+dsl.Select(User.Id).From(User).LockForUpdate().ToSql(sqlite.Spec{})  // SQLite 忽略
+dsl.Select(User.Id).From(User).LockForUpdate().SkipLocked().ToSql(mysql.Spec{})
 // ... FOR UPDATE SKIP LOCKED
-dsl.Select(User.Id).From(User).LockForUpdate().NoWait().ToSql(gooq.DialectPgsql)
+dsl.Select(User.Id).From(User).LockForUpdate().NoWait().ToSql(pgsql.Spec{})
 // ... FOR UPDATE NOWAIT
 ```
 
@@ -509,9 +510,9 @@ dsl.Update(User).ValuesOf(
 
 // 多表更新（MySQL JOIN / PostgreSQL、SQLite、达梦 FROM）。
 u := User.As("u"); r := Role.As("r")
-dsl.Update(u).Set(u.Status, "vip").InnerJoin(r).On(r.Id.EqExpr(u.Id)).ToSql(gooq.DialectMySQL)
+dsl.Update(u).Set(u.Status, "vip").InnerJoin(r).On(r.Id.EqExpr(u.Id)).ToSql(mysql.Spec{})
 // UPDATE `user` AS `u` INNER JOIN `role` AS `r` ON `r`.`id` = `u`.`id` SET `status` = ?
-dsl.Update(u).Set(u.Status, "vip").InnerJoin(r).On(r.Id.EqExpr(u.Id)).ToSql(gooq.DialectPgsql)
+dsl.Update(u).Set(u.Status, "vip").InnerJoin(r).On(r.Id.EqExpr(u.Id)).ToSql(pgsql.Spec{})
 // UPDATE "user" AS "u" SET "status" = $1 FROM "role" AS "r" WHERE "r"."id" = "u"."id"
 // 连接里只要有 LEFT / RIGHT / FULL，PostgreSQL、GaussDB、SQLite、达梦都在渲染期返回错误。
 // MySQL 保留外连接，写在 SET 前面。
@@ -543,29 +544,29 @@ dsl.Delete(User).Where(User.Id.In(1, 2)).Exec(ctx)
 ```go
 // MySQL：DoUpdate 写入传入的值。不需要 OnConflictKey。
 dsl.Insert(User).Columns(User.Name, User.Age).Values("a", 1).
-    OnConflictKey(User.Id).DoUpdate(User.Name, "x").ToSql(gooq.DialectMySQL)
+    OnConflictKey(User.Id).DoUpdate(User.Name, "x").ToSql(mysql.Spec{})
 // INSERT INTO `user` (`name`, `age`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `name` = ?
 
 // 写回本次插入的值：MySQL 为 VALUES(col)，PostgreSQL / SQLite 为 EXCLUDED.col。
 dsl.Insert(User).Columns(User.Name, User.Age).Values("a", 1).
-    DoUpdate(User.Name, gooq.Excluded(User.Name)).ToSql(gooq.DialectMySQL)
+    DoUpdate(User.Name, gooq.Excluded(User.Name)).ToSql(mysql.Spec{})
 // INSERT INTO `user` (`name`, `age`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `name` = VALUES(`name`)
 
 // MySQL：INSERT IGNORE。
-dsl.Insert(User).Columns(User.Name).Values("a").DoNothing().ToSql(gooq.DialectMySQL)
+dsl.Insert(User).Columns(User.Name).Values("a").DoNothing().ToSql(mysql.Spec{})
 // INSERT IGNORE INTO `user` (`name`) VALUES (?)
 
 // PG：ON CONFLICT。
 dsl.Insert(User).Columns(User.Name, User.Age).Values("a", 1).
-    OnConflictKey(User.Id).DoUpdate(User.Name, "x").ToSql(gooq.DialectPgsql)
+    OnConflictKey(User.Id).DoUpdate(User.Name, "x").ToSql(pgsql.Spec{})
 // INSERT INTO "user" ("name", "age") VALUES ($1, $2) ON CONFLICT ("id") DO UPDATE SET "name" = $3
 dsl.Insert(User).Columns(User.Name).Values("a").
-    OnConflictKey(User.Id).DoNothing().ToSql(gooq.DialectPgsql)
+    OnConflictKey(User.Id).DoNothing().ToSql(pgsql.Spec{})
 // INSERT INTO "user" ("name") VALUES ($1) ON CONFLICT ("id") DO NOTHING
 
 // Returning：PostgreSQL、GaussDB、SQLite 支持；MySQL 和达梦渲染报错。
 dsl.Update(User).Set(User.Status, "vip").Where(User.Id.Eq(1)).
-    Returning(User.Id).ToSql(gooq.DialectPgsql)
+    Returning(User.Id).ToSql(pgsql.Spec{})
 // UPDATE "user" SET "status" = $1 WHERE "user"."id" = $2 RETURNING "user"."id"
 ```
 
@@ -580,7 +581,7 @@ rows, err := dsl.Select(User.AllFields()).From(User).
 err = rows.Structs(&users)
 
 var count int64
-err = dsl.Select(fn.Count(User.Id)).From(User).Value(ctx, &count)
+err = dsl.Select(mysql.Count(User.Id)).From(User).Value(ctx, &count)
 
 // 单列。time.Time 和 sql.Null* 是单元格，用 Value 或 Column。
 // 一行结构体用 Row 再 db.Record.Struct。
@@ -709,10 +710,12 @@ total, err = dsl.SelectFrom(User).Where(User.Status.Eq("vip")).
 | sqlite | `?` | `"` | LIMIT |
 | dm | `?` | `"`（大写） | LIMIT |
 
+每个数据库在 `dialect/` 下有独立包（如 `dialect/mysql`，包名 `mysql`）。把它的 `Spec` 值传给 `ToSql`（`ToSql(mysql.Spec{})`）或驱动，没有全局方言注册表。每个方言包导出 `Dialect` 名字常量、`Spec` 和该方言的全套函数。
+
 ### 自定义方言
 
-- `ToSql` 要求方言已注册为 `DialectSpec`。未知方言直接返回错误。可嵌入 `MySQLDialect`、`PostgresDialect` 或 `SQLiteDialect`，只覆盖有差异的方法，再调用 `RegisterDialect`。
-- `DialectSpec` 只约束语句形状：分页、行锁、`JOIN` 改写、upsert、删除、多表 `UPDATE`（`RenderUpdate`）、存在性查询（`RenderExists`）。`DATE_FORMAT`、`GROUP_CONCAT`、`IFNULL`、`CURDATE`、`DATE_ADD`、`DATEDIFF`、`ROUND`、`MEDIAN` 留在具体方言类型上。没有实现的方言在 `ToSql` 返回 `dialect %q does not support ...`。SQLite 的 upsert 使用 `ON CONFLICT`。
+- 自定义方言实现 `DialectSpec`。可嵌入 `mysql.Spec`、`pgsql.Spec` 或 `sqlite.Spec`，只覆盖有差异的方法，然后把实现值传给 `ToSql`（或从自定义 `db.Driver` 返回）。nil 或没有名字的方言实现报 `dialect is required`。
+- `DialectSpec` 只约束语句形状：分页、行锁、`JOIN` 改写、upsert、删除、多表 `UPDATE`（`RenderUpdate`）、存在性查询（`RenderExists`）。`DATE_FORMAT`、`GROUP_CONCAT`、`IFNULL`、`CURDATE`、`DATE_ADD`、`DATEDIFF`、`ROUND`、`MEDIAN` 等函数由各方言包作为普通函数导出，不在 `DialectSpec` 里；SQLite 不导出 `Median`。SQLite 的 upsert 使用 `ON CONFLICT`。
 - 自定义方言使用位置占位符时，参数顺序必须和 SQL 文本一致：
   - `UPDATE` 的 `JOIN` 写在 `SET` 前面时，实现 `UpdateJoinsBeforeSet() bool`（MySQL 方言已实现）。
   - 数据库把大小写不同的标识符当成同一列时，实现 `FoldIdent() bool`，租户写校验会用到。编号占位符（`$n`）两个都不需要。
@@ -722,7 +725,7 @@ total, err = dsl.SelectFrom(User).Where(User.Status.Eq("vip")).
 
 ### 驱动
 
-- 打开连接需要空白导入对应驱动包（`drivers/mysql`、`drivers/mariadb`、`drivers/tidb`、`drivers/oceanbase`、`drivers/pgsql`、`drivers/gaussdb`、`drivers/dm`、`drivers/sqlite`）。驱动在 `init` 里调用 `db.Register`。`gooq-gen` 会导入这些驱动。
+- 打开连接需要空白导入对应驱动包（`drivers/mysql`、`drivers/mariadb`、`drivers/tidb`、`drivers/oceanbase`、`drivers/pgsql`、`drivers/gaussdb`、`drivers/dm`、`drivers/sqlite`）。驱动在 `init` 里调用 `db.Register` 并导入同方言包，所以空导入驱动会同时提供连接与方言；离线渲染只需要 `dialect/<db>` 包。`gooq-gen` 会导入这些驱动。
 
 ### 方言说明
 
@@ -954,12 +957,12 @@ model/<逻辑表>.record.go   写入记录
 - 分片分组在 `hack/gooq.tables.yaml`，用 `gooq-gen tables init`、`tables check`、`tables diff` 维护；文件格式和 ignore 规则见 [分片](#分片)。
 - `model/<逻辑表>.model.go` 定义 `UserModel`，是带 `json`、`orm` 标签的普通结构体，给 `db.Result.Structs` 和 JSON 用。`model/<逻辑表>.record.go` 定义 `UserRecord`，字段是 `gooq.Property[T]`。`model.NewUserRecord().SetName("john")` 标记要写入的列，交给 `ValuesOf`。可空列另外生成 `SetXxxNull`。`ToModel()` 把已设置的值抄进 `UserModel`。`NewUserRecordFrom` 把 `UserModel` 的每一列做成全量快照。
 - 元数据推导：主键（`PRI`）、自增（`auto_increment`）、软删（列名折叠后为 `deletedat` 或 `deleteat`，例如 `deleted_at` / `delete_at`）、唯一（`UNI`）、`LocalType` 标记；字段命名（`id` → `Id`，与 `gf gen dao` 产物一致）；与即将生成的字段或方法同名时，生成失败并写出原列名和冲突声明。
-- 内置连接驱动在 `drivers/mysql`、`drivers/mariadb`、`drivers/tidb`、`drivers/oceanbase`、`drivers/pgsql`、`drivers/gaussdb`、`drivers/dm`、`drivers/sqlite`。`gooq-gen` 会导入它们；库代码按需空白导入。链接前缀分别是 `mysql`、`mariadb`、`tidb`、`oceanbase`、`pgsql`/`postgres`、`gaussdb`、`dm`、`sqlite`。
+- 内置连接驱动在 `drivers/mysql`、`drivers/mariadb`、`drivers/tidb`、`drivers/oceanbase`、`drivers/pgsql`、`drivers/gaussdb`、`drivers/dm`、`drivers/sqlite`。`gooq-gen` 会导入它们；库代码按需空白导入驱动（驱动自带同方言包）或 `dialect/<db>`。链接前缀分别是 `mysql`、`mariadb`、`tidb`、`oceanbase`、`pgsql`/`postgres`、`gaussdb`、`dm`、`sqlite`。
 
 ## 测试
 
 ```bash
-go test ./... -count=1                  # 主模块：渲染、dsl、db、fn、驱动
+go test ./... -count=1                  # 主模块：渲染、dsl、db、方言、驱动
 cd cmd/gooq-gen && go test ./...        # gooq-gen 端到端（sqlite）
 
 # 真实库套件按 build tag + 环境变量门控
