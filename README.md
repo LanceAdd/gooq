@@ -722,7 +722,7 @@ Each database has its own package under `dialect/` (for example `dialect/mysql`,
 
 ### Custom dialects
 
-- A custom dialect implements `DialectSpec`. Embed `mysql.Spec`, `pgsql.Spec`, or `sqlite.Spec` and override the methods that differ, then pass the spec value to `ToSql` (or return it from a custom `db.Driver`). A nil or unnamed spec fails with `dialect is required`.
+- A custom dialect implements `DialectSpec` and passes the spec value to `ToSql` (or returns it from a custom `db.Driver`). A nil or unnamed spec fails with `dialect is required`.
 - `DialectSpec` covers statement shape: pagination, row locks, `JOIN` rewrites, upsert, delete, multi-table `UPDATE` (`RenderUpdate`), and existence queries (`RenderExists`). Function SQL such as `DATE_FORMAT`, `GROUP_CONCAT`, `IFNULL`, `CURDATE`, `DATE_ADD`, `DATEDIFF`, `ROUND`, and `MEDIAN` is exported by each dialect package as ordinary functions, not on `DialectSpec`; SQLite does not export `Median`. SQLite upsert uses `ON CONFLICT`.
 - Custom dialects with positional placeholders must keep argument order aligned with SQL text:
   - Implement `UpdateJoinsBeforeSet() bool` when `UPDATE` writes `JOIN` before `SET` (the MySQL dialect does).

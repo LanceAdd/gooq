@@ -74,8 +74,7 @@ type JoinRender struct {
 
 // DialectSpec 是一种数据库的语句形状契约。
 // 内置方言在各自 dialect/<name> 包里，以 Spec 值（如 mysql.Spec{}）传给 ToSql 或驱动。
-// 新方言实现本接口后直接传入，无需注册。嵌入 dialect/mysql、dialect/pgsql 或 dialect/sqlite
-// 的 Spec 可以只覆盖有差异的方法。日期、聚合等函数由各 dialect/<name> 包导出，不在本接口里。
+// 新方言实现本接口后直接传入，无需注册。日期、聚合等函数由各 dialect/<name> 包导出，不在本接口里。
 type DialectSpec interface {
 	// Name 返回方言名，与 Dialect 常量一致。
 	Name() Dialect

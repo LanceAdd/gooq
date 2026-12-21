@@ -714,7 +714,7 @@ total, err = dsl.SelectFrom(User).Where(User.Status.Eq("vip")).
 
 ### 自定义方言
 
-- 自定义方言实现 `DialectSpec`。可嵌入 `mysql.Spec`、`pgsql.Spec` 或 `sqlite.Spec`，只覆盖有差异的方法，然后把实现值传给 `ToSql`（或从自定义 `db.Driver` 返回）。nil 或没有名字的方言实现报 `dialect is required`。
+- 自定义方言实现 `DialectSpec`，把实现值传给 `ToSql`（或从自定义 `db.Driver` 返回）。nil 或没有名字的方言实现报 `dialect is required`。
 - `DialectSpec` 只约束语句形状：分页、行锁、`JOIN` 改写、upsert、删除、多表 `UPDATE`（`RenderUpdate`）、存在性查询（`RenderExists`）。`DATE_FORMAT`、`GROUP_CONCAT`、`IFNULL`、`CURDATE`、`DATE_ADD`、`DATEDIFF`、`ROUND`、`MEDIAN` 等函数由各方言包作为普通函数导出，不在 `DialectSpec` 里；SQLite 不导出 `Median`。SQLite 的 upsert 使用 `ON CONFLICT`。
 - 自定义方言使用位置占位符时，参数顺序必须和 SQL 文本一致：
   - `UPDATE` 的 `JOIN` 写在 `SET` 前面时，实现 `UpdateJoinsBeforeSet() bool`（MySQL 方言已实现）。

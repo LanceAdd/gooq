@@ -17,15 +17,60 @@ import (
 	"github.com/lanceadd/gooq/dialect/tidb"
 )
 
-type bracketDialect struct {
-	mysql.Spec
-}
+type bracketDialect struct{}
 
 func (bracketDialect) Name() gooq.Dialect { return "bracket" }
 
 func (bracketDialect) Quote(ident string) string { return "[" + ident + "]" }
 
-func TestDialectSpec_BuiltinAndOverride(t *testing.T) {
+func (bracketDialect) Placeholder(int) string { return "?" }
+
+func (bracketDialect) CastType(gooq.LocalType) string { return "TEXT" }
+
+func (bracketDialect) ShareLock() string { return "" }
+
+func (bracketDialect) Returning() string { return "" }
+
+func (bracketDialect) RenderLimit(*gooq.RenderContext, int, int) string { return "" }
+
+func (bracketDialect) InsertKeyword(doNothing bool) string {
+	if doNothing {
+		return "INSERT IGNORE"
+	}
+	return "INSERT"
+}
+
+func (bracketDialect) RenderUpsert(*gooq.RenderContext, gooq.UpsertClause) (string, error) {
+	return "", nil
+}
+
+func (bracketDialect) RenderExcluded(rc *gooq.RenderContext, column string) string {
+	return "VALUES(" + rc.Quote(column) + ")"
+}
+
+func (bracketDialect) RenderDelete(*gooq.RenderContext, string, []gooq.JoinRender, string) (string, error) {
+	return "", nil
+}
+
+func (bracketDialect) RenderExists(_ *gooq.RenderContext, subSQL string) string {
+	return "SELECT EXISTS (" + subSQL + ")"
+}
+
+func (bracketDialect) RenderUpdate(*gooq.RenderContext, string, string, string, []gooq.JoinRender) (string, error) {
+	return "", nil
+}
+
+func (bracketDialect) JoinKeyword(keyword string) string { return keyword }
+
+func (bracketDialect) SupportsGroup(string) error { return nil }
+
+func (bracketDialect) RollupWith() bool { return false }
+
+func (bracketDialect) OmitLock() bool { return false }
+
+func (bracketDialect) QuoteLiteral(s string) string { return "'" + s + "'" }
+
+func TestDialectSpec_BuiltinAndCustom(t *testing.T) {
 	gtest.C(t, func(t *gtest.T) {
 		mysqlSpec := mysql.Spec{}
 		t.Assert(mysqlSpec.Quote("user"), "`user`")
