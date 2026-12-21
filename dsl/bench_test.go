@@ -13,7 +13,7 @@ import (
 
 func BenchmarkSelect_Basic(b *testing.B) {
 	b.ReportAllocs()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		_, _, _ = Select(testUser.Id, testUser.Name, testUser.Age).From(testUser).
 			Where(testUser.Age.Gt(18)).
 			Order(testUser.Id.Desc()).
@@ -24,7 +24,7 @@ func BenchmarkSelect_Basic(b *testing.B) {
 
 func BenchmarkSelect_Complex(b *testing.B) {
 	b.ReportAllocs()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		_, _, _ = Select(testUser.Status, pgsql.Count(testUser.Id).As("cnt")).
 			From(testUser).
 			InnerJoin(testUserRole).On(testUserRole.UserId.EqExpr(testUser.Id)).
@@ -38,7 +38,7 @@ func BenchmarkSelect_Complex(b *testing.B) {
 
 func BenchmarkInsert_Batch(b *testing.B) {
 	b.ReportAllocs()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		_, _, _ = Insert(testUser).
 			Columns(testUser.Name, testUser.Age).
 			Values("a", 1).Values("b", 2).Values("c", 3).

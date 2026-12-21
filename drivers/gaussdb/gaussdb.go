@@ -6,8 +6,9 @@ import (
 	"context"
 	"database/sql/driver"
 	"fmt"
+	"maps"
 	"net/url"
-	"sort"
+	"slices"
 	"strings"
 
 	opengauss "gitee.com/opengauss/openGauss-connector-go-pq"
@@ -52,12 +53,7 @@ func (gaussdbDriver) DSN(link db.ParsedLink) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("gooq: gaussdb link extra: %w", err)
 		}
-		keys := make([]string, 0, len(extra))
-		for key := range extra {
-			keys = append(keys, key)
-		}
-		sort.Strings(keys)
-		for _, key := range keys {
+		for _, key := range slices.Sorted(maps.Keys(extra)) {
 			if _, exists := values[key]; exists {
 				values[key] = extra.Get(key)
 				continue

@@ -2,6 +2,7 @@ package db
 
 import (
 	"fmt"
+	"net"
 	"regexp"
 	"strings"
 )
@@ -42,23 +43,11 @@ func parseLink(link string) (ParsedLink, error) {
 	return parsed, nil
 }
 
-// splitHostPort 拆分 host:port。方括号标出 IPv6 主机，括号内的冒号不作为端口分隔符。
-// 端口是右括号后面的 :port。
+// splitHostPort 拆分 host:port；没有端口的主机或 unix socket 路径原样作为 host 返回。
 func splitHostPort(hostPort string) (host, port string) {
-	if strings.HasPrefix(hostPort, "[") {
-		if end := strings.IndexByte(hostPort, ']'); end >= 0 {
-			host = hostPort[1:end]
-			rest := hostPort[end+1:]
-			if strings.HasPrefix(rest, ":") {
-				port = rest[1:]
-			}
-			return host, port
-		}
+	host, port, err := net.SplitHostPort(hostPort)
+	if err == nil {
+		return host, port
 	}
-	parts := strings.Split(hostPort, ":")
-	host = parts[0]
-	if len(parts) == 2 {
-		port = parts[1]
-	}
-	return host, port
+	return strings.Trim(hostPort, "[]"), ""
 }

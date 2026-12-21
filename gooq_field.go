@@ -58,11 +58,10 @@ func (f Field[T]) NamePrefix() string {
 		}
 		return f.tableName
 	}
-	parts := strings.Split(f.tableName, ".")
-	if len(parts) == 0 {
-		return ""
+	if index := strings.LastIndexByte(f.tableName, '.'); index >= 0 {
+		return f.tableName[index+1:]
 	}
-	return parts[len(parts)-1]
+	return f.tableName
 }
 
 func (f Field[T]) Render(rc *RenderContext) string {

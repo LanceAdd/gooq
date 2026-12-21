@@ -61,8 +61,8 @@ var localTypes = map[string]gooq.LocalType{
 
 func localTypeOf(dbType string) gooq.LocalType {
 	typed := strings.ToLower(strings.TrimSpace(dbType))
-	if index := strings.IndexByte(typed, '('); index > 0 {
-		typed = strings.TrimSpace(typed[:index])
+	if base, _, ok := strings.Cut(typed, "("); ok {
+		typed = strings.TrimSpace(base)
 	}
 	if localType, ok := localTypes[typed]; ok {
 		return localType

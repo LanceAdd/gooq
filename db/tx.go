@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
 
 	"github.com/lanceadd/gooq"
 )
@@ -288,19 +289,14 @@ func txTableFrom(ctx context.Context) txTable {
 	return table
 }
 
-func cloneTxTable(src txTable) txTable {
-	dst := make(txTable, len(src)+1)
-	for scope, tx := range src {
-		dst[scope] = tx
-	}
-	return dst
-}
-
 func withScopeTx(ctx context.Context, scope *txScope, tx *Tx) context.Context {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	table := cloneTxTable(txTableFrom(ctx))
+	table := maps.Clone(txTableFrom(ctx))
+	if table == nil {
+		table = txTable{}
+	}
 	if tx == nil {
 		delete(table, scope)
 	} else {

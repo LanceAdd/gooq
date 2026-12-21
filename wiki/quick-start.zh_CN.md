@@ -2,7 +2,7 @@
 
 # 快速开始
 
-需要 Go 1.24 或更高版本。先添加模块：
+需要 Go 1.25 或更高版本。先添加模块：
 
 ```bash
 go get github.com/lanceadd/gooq@latest

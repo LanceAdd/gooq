@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/lanceadd/gooq"
@@ -130,7 +130,7 @@ func groupInsertRows(rows [][]columnValue) [][][]columnValue {
 		for i, cv := range row {
 			cols[i] = cv.column
 		}
-		sort.Strings(cols)
+		slices.Sort(cols)
 		key := strings.Join(cols, ",")
 		if _, ok := groupMap[key]; !ok {
 			order = append(order, key)
@@ -158,11 +158,7 @@ func splitInsertChunks(rows [][]columnValue, batch int) [][][]columnValue {
 			continue
 		}
 		for start := 0; start < len(group); start += batch {
-			end := start + batch
-			if end > len(group) {
-				end = len(group)
-			}
-			chunks = append(chunks, group[start:end])
+			chunks = append(chunks, group[start:min(start+batch, len(group))])
 		}
 	}
 	return chunks

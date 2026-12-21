@@ -236,7 +236,8 @@ func (b *SelectBuilder) writeLock(rc *gooq.RenderContext, sql *strings.Builder) 
 		if !ok {
 			return
 		}
-		sql.WriteString(" " + keyword)
+		sql.WriteByte(' ')
+		sql.WriteString(keyword)
 		return
 	}
 	renderer, ok := spec.(gooq.RenderRowLockWait)
@@ -257,7 +258,10 @@ func (b *SelectBuilder) writeLock(rc *gooq.RenderContext, sql *strings.Builder) 
 	if !ok {
 		return
 	}
-	sql.WriteString(" " + keyword + " " + clause)
+	sql.WriteByte(' ')
+	sql.WriteString(keyword)
+	sql.WriteByte(' ')
+	sql.WriteString(clause)
 }
 
 func (b *SelectBuilder) lockKeyword(rc *gooq.RenderContext, spec gooq.DialectSpec) (string, bool) {

@@ -2,7 +2,7 @@ package gen
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/gogf/gf/v2/encoding/gyaml"
@@ -43,8 +43,8 @@ func loadTablesFile(path string) (tablesConfig, error) {
 }
 
 func writeInitTablesFile(path string, tables []string) error {
-	names := append([]string(nil), tables...)
-	sort.Strings(names)
+	names := slices.Clone(tables)
+	slices.Sort(names)
 	var b strings.Builder
 	b.WriteString("# 单一表\n")
 	if len(names) == 0 {
@@ -172,8 +172,8 @@ func checkTables(cfg tablesConfig, dbTables []string, check TablesCheckConfig) t
 			report.Logical = append(report.Logical, name+"  有两个组都叫这个名字")
 		}
 	}
-	report.Logical = uniqueStable(report.Logical)
-	sort.Strings(report.Logical)
+	slices.Sort(report.Logical)
+	report.Logical = slices.Compact(report.Logical)
 
 	locs := map[string][]string{}
 	var order []string
@@ -192,11 +192,14 @@ func checkTables(cfg tablesConfig, dbTables []string, check TablesCheckConfig) t
 			report.Duplicate = append(report.Duplicate, fmt.Sprintf("%s  在 %s 里写了两次", name, where[0]))
 			continue
 		}
-		text := "在 " + where[0]
+		var text strings.Builder
+		text.WriteString("在 ")
+		text.WriteString(where[0])
 		for _, loc := range uniqueStable(where[1:]) {
-			text += "，也在 " + loc
+			text.WriteString("，也在 ")
+			text.WriteString(loc)
 		}
-		report.Duplicate = append(report.Duplicate, name+"  "+text)
+		report.Duplicate = append(report.Duplicate, name+"  "+text.String())
 	}
 
 	inFile := map[string]bool{}
@@ -216,8 +219,8 @@ func checkTables(cfg tablesConfig, dbTables []string, check TablesCheckConfig) t
 			report.Extra = append(report.Extra, name)
 		}
 	}
-	sort.Strings(report.Missing)
-	sort.Strings(report.Extra)
+	slices.Sort(report.Missing)
+	slices.Sort(report.Extra)
 	return report
 }
 
@@ -284,7 +287,7 @@ func diffTables(cfg tablesConfig, dbTables []string, check TablesCheckConfig) ta
 			diff.Stale = append(diff.Stale, name)
 		}
 	}
-	sort.Strings(diff.New)
-	sort.Strings(diff.Stale)
+	slices.Sort(diff.New)
+	slices.Sort(diff.Stale)
 	return diff
 }

@@ -14,7 +14,7 @@ All rendered output in the wiki comes from test assertions — copy-paste friend
 
 ## Install
 
-Requires Go 1.24 or newer.
+Requires Go 1.25 or newer.
 
 ```bash
 go get github.com/lanceadd/gooq@latest

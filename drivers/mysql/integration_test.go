@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 	"os"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -675,7 +675,7 @@ func TestMySQL8Live(t *testing.T) {
 		if err = union.Column(ctx, &ids); err != nil {
 			t.Fatal(err)
 		}
-		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+		slices.Sort(ids)
 		if len(ids) != 3 || ids[0] != 1 || ids[1] != 2 || ids[2] != 3 {
 			t.Fatalf("union ids = %#v", ids)
 		}

@@ -60,12 +60,11 @@ func decodeArrayValue(dbType string, value any) (any, bool) {
 
 func arrayElementType(dbType string) (string, bool) {
 	typed := strings.ToLower(strings.TrimSpace(dbType))
-	switch {
-	case strings.HasPrefix(typed, "_"):
-		typed = strings.TrimPrefix(typed, "_")
-	case strings.HasSuffix(typed, "[]"):
-		typed = strings.TrimSuffix(typed, "[]")
-	default:
+	if cut, ok := strings.CutPrefix(typed, "_"); ok {
+		typed = cut
+	} else if cut, ok := strings.CutSuffix(typed, "[]"); ok {
+		typed = cut
+	} else {
 		return "", false
 	}
 	switch typed {
@@ -176,9 +175,8 @@ func parsePGArray(elem, text string) (any, error) {
 				continue
 			}
 			raw := *element
-			if strings.HasPrefix(raw, `\x`) {
-				raw = strings.TrimPrefix(raw, `\x`)
-				decoded, err := hex.DecodeString(raw)
+			if encoded, ok := strings.CutPrefix(raw, `\x`); ok {
+				decoded, err := hex.DecodeString(encoded)
 				if err != nil {
 					return nil, err
 				}
@@ -242,7 +240,7 @@ func splitPGArray(text string) ([]*string, error) {
 		copied := value
 		out = append(out, &copied)
 	}
-	for i := 0; i < len(body); i++ {
+	for i := range len(body) {
 		ch := body[i]
 		if escape {
 			buf.WriteByte(ch)

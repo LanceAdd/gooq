@@ -14,7 +14,7 @@
 
 ## 安装
 
-需要 Go 1.24 或更高版本。
+需要 Go 1.25 或更高版本。
 
 ```bash
 go get github.com/lanceadd/gooq@latest

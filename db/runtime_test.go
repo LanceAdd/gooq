@@ -176,7 +176,7 @@ func TestInstanceWithoutConfigFile(t *testing.T) {
 
 	const group = "no-such-group"
 	want := `gooq: empty database configuration for group "no-such-group"`
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		_, err := Instance(group)
 		if err == nil {
 			t.Fatal("expected missing group error")
@@ -200,7 +200,7 @@ func TestInstanceKeepsConfigParseError(t *testing.T) {
 	}
 	isolateRuntimeConfig(t, dir)
 
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		_, err := Instance("parse-group")
 		if err == nil {
 			t.Fatal("expected config parse error")

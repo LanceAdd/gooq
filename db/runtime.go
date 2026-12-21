@@ -186,7 +186,7 @@ func formatInlineSQL(query string, args []any, spec gooq.DialectSpec) (string, b
 func inlinePositional(query string, args []any, spec gooq.DialectSpec) string {
 	var builder strings.Builder
 	next := 0
-	for i := 0; i < len(query); i++ {
+	for i := range len(query) {
 		if query[i] == '?' && next < len(args) {
 			builder.WriteString(formatSQLLiteral(args[next], spec))
 			next++

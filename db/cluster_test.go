@@ -285,10 +285,8 @@ func TestInstanceRemoveDoesNotRepublish(t *testing.T) {
 	link := "sqlite::@file(" + path + ")"
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
-	for i := 0; i < 8; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 8 {
+		wg.Go(func() {
 			for {
 				select {
 				case <-stop:
@@ -297,9 +295,9 @@ func TestInstanceRemoveDoesNotRepublish(t *testing.T) {
 					_, _ = Instance(group)
 				}
 			}
-		}()
+		})
 	}
-	for i := 0; i < 40; i++ {
+	for range 40 {
 		if err := SetConfig(group, Config{Link: link}); err != nil {
 			close(stop)
 			wg.Wait()

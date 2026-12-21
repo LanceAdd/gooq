@@ -6,7 +6,7 @@ import (
 	"embed"
 	"fmt"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/gogf/gf/v2/os/gfile"
@@ -66,7 +66,7 @@ func generateShardingRegister(specs []tableSpec, dirPathTable string) {
 		}
 		return
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 	var assigns []string
 	for _, name := range names {
 		assigns = append(assigns, fmt.Sprintf("\t%sMeta.Sharding = rule", name))

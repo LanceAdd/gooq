@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/gogf/gf/v2/container/gmap"
@@ -55,7 +56,7 @@ func SetConfig(group string, nodes ...Config) error {
 	}
 	groupMu.Lock()
 	clearGroupLogger(group)
-	groupConfigs.Set(group, append([]Config(nil), nodes...))
+	groupConfigs.Set(group, slices.Clone(nodes))
 	database := groupInstances.Remove(group)
 	groupMu.Unlock()
 	if database != nil {
@@ -120,7 +121,7 @@ func Instance(name ...string) (*DB, error) {
 	if !found || len(configs) == 0 {
 		return nil, fmt.Errorf("gooq: empty database configuration for group %q", group)
 	}
-	configs = append([]Config(nil), configs...)
+	configs = slices.Clone(configs)
 	database, err := openGroup(group, configs)
 	if err != nil {
 		return nil, err

@@ -2,7 +2,7 @@ package gen
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/lanceadd/gooq"
@@ -42,7 +42,7 @@ func TenantConfigFrom(node map[string]any) (TenantConfig, error) {
 		}
 	}
 	if len(unknown) > 0 {
-		sort.Strings(unknown)
+		slices.Sort(unknown)
 		return TenantConfig{}, fmt.Errorf("gooq: gooq.gen.tenant has unknown field %q", unknown[0])
 	}
 	var cfg TenantConfig

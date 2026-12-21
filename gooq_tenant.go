@@ -33,21 +33,21 @@ func CheckTenantValue(localType LocalType, column string, value any) error {
 func tenantValueType(localType LocalType) (reflect.Type, bool) {
 	switch localType {
 	case LocalTypeString:
-		return reflect.TypeOf(""), true
+		return reflect.TypeFor[string](), true
 	case LocalTypeUUID:
-		return reflect.TypeOf(uuid.UUID{}), true
+		return reflect.TypeFor[uuid.UUID](), true
 	case LocalTypeInt:
-		return reflect.TypeOf(int(0)), true
+		return reflect.TypeFor[int](), true
 	case LocalTypeUint:
-		return reflect.TypeOf(uint(0)), true
+		return reflect.TypeFor[uint](), true
 	case LocalTypeInt32:
-		return reflect.TypeOf(int32(0)), true
+		return reflect.TypeFor[int32](), true
 	case LocalTypeUint32:
-		return reflect.TypeOf(uint32(0)), true
+		return reflect.TypeFor[uint32](), true
 	case LocalTypeInt64, LocalTypeBigInt, LocalTypeInt64Bytes:
-		return reflect.TypeOf(int64(0)), true
+		return reflect.TypeFor[int64](), true
 	case LocalTypeUint64, LocalTypeUint64Bytes:
-		return reflect.TypeOf(uint64(0)), true
+		return reflect.TypeFor[uint64](), true
 	default:
 		return nil, false
 	}

@@ -2,7 +2,7 @@
 
 # Quick Start
 
-Requires Go 1.24 or newer. Add the module with:
+Requires Go 1.25 or newer. Add the module with:
 
 ```bash
 go get github.com/lanceadd/gooq@latest

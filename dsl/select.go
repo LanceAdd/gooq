@@ -2,6 +2,7 @@ package dsl
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/db"
@@ -112,7 +113,7 @@ func cloneJoins(joins []*joinClause) []*joinClause {
 	result := make([]*joinClause, len(joins))
 	for i, j := range joins {
 		newJ := *j
-		newJ.on = append([]gooq.Expression(nil), j.on...)
+		newJ.on = slices.Clone(j.on)
 		result[i] = &newJ
 	}
 	return result
@@ -120,27 +121,27 @@ func cloneJoins(joins []*joinClause) []*joinClause {
 
 func (b *SelectBuilder) Clone() *SelectBuilder {
 	newB := *b
-	newB.fields = append([]gooq.Expression(nil), b.fields...)
-	newB.conditions = append([]gooq.Expression(nil), b.conditions...)
-	newB.groupBy = append([]gooq.Expression(nil), b.groupBy...)
-	newB.having = append([]gooq.Expression(nil), b.having...)
-	newB.orderBy = append([]gooq.Expression(nil), b.orderBy...)
-	newB.columns = append([]string(nil), b.columns...)
+	newB.fields = slices.Clone(b.fields)
+	newB.conditions = slices.Clone(b.conditions)
+	newB.groupBy = slices.Clone(b.groupBy)
+	newB.having = slices.Clone(b.having)
+	newB.orderBy = slices.Clone(b.orderBy)
+	newB.columns = slices.Clone(b.columns)
 	newB.joins = cloneJoins(b.joins)
 	if b.groupExtSets != nil {
 		newB.groupExtSets = make([][]gooq.Expression, len(b.groupExtSets))
 		for i, set := range b.groupExtSets {
-			newB.groupExtSets[i] = append([]gooq.Expression(nil), set...)
+			newB.groupExtSets[i] = slices.Clone(set)
 		}
 	}
-	newB.setOps = append([]setOpClause(nil), b.setOps...)
+	newB.setOps = slices.Clone(b.setOps)
 	for i := range newB.setOps {
 		if newB.setOps[i].query != nil {
 			newB.setOps[i].query = newB.setOps[i].query.Clone()
 		}
 	}
-	newB.tenantIDs = copyTenantIDs(b.tenantIDs)
-	newB.ctes = append([]cteClause(nil), b.ctes...)
+	newB.tenantIDs = slices.Clone(b.tenantIDs)
+	newB.ctes = slices.Clone(b.ctes)
 	for i := range newB.ctes {
 		if newB.ctes[i].query != nil {
 			newB.ctes[i].query = newB.ctes[i].query.Clone()

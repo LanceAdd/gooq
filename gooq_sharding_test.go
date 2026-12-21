@@ -93,7 +93,7 @@ func TestResolveTableNameOncePerObject(t *testing.T) {
 	rc := gooq.NewRenderContext(mysql.Spec{})
 	rc.SwapQueryShard(true, int64(19))
 	rc.SetMainTable(table)
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		if got := gooq.ResolveTableName(rc, table, "user"); got != "user_03" {
 			t.Fatalf("got %q", got)
 		}
@@ -105,7 +105,7 @@ func TestResolveTableNameOncePerObject(t *testing.T) {
 	missing := shardedTestTable(countingShardingRule{calls: &calls})
 	rc = gooq.NewRenderContext(mysql.Spec{})
 	rc.SetMainTable(missing)
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		if got := gooq.ResolveTableName(rc, missing, "user"); got != "user" {
 			t.Fatalf("missing value got %q", got)
 		}

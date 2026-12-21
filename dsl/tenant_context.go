@@ -62,13 +62,6 @@ func (b *DMLBuilder) stampTenant(ctx context.Context) {
 	b.ctxTenant, b.hasCtxTenant = TenantFromContext(ctx)
 }
 
-func copyTenantIDs(ids []any) []any {
-	if ids == nil {
-		return nil
-	}
-	return slices.Clone(ids)
-}
-
 // seedTenant 把执行路径记在构建器上的 ctx 值放进新建的渲染上下文。
 // 只记“有值”。这一层的 UnTenant 随后把整棵查询树标成禁用。
 func seedTenant(rc *gooq.RenderContext, hasCtx bool, id any) {
@@ -101,10 +94,8 @@ func appendTenantName(names []string, table gooq.Table) []string {
 		return names
 	}
 	name := table.TableName()
-	for _, existing := range names {
-		if existing == name {
-			return names
-		}
+	if slices.Contains(names, name) {
+		return names
 	}
 	return append(names, name)
 }

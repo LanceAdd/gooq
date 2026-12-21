@@ -3,7 +3,8 @@ package sqlgen
 
 import (
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/lanceadd/gooq"
@@ -81,7 +82,7 @@ func RenderExprList(rc *gooq.RenderContext, exprs []gooq.Expression) string {
 
 // SameAggregateOrder 判断 ORDER BY 文本是否只引用了 field 本身（可带 ASC/DESC）。
 func SameAggregateOrder(field, order string) bool {
-	for _, part := range strings.Split(order, ",") {
+	for part := range strings.SplitSeq(order, ",") {
 		part = strings.TrimSpace(part)
 		if part != field && part != field+" ASC" && part != field+" DESC" {
 			return false
@@ -151,12 +152,7 @@ func RenderUpdateFrom(target, sets, where string, joins []gooq.JoinRender) strin
 }
 
 func SortedMapKeys(values map[string]any) []string {
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
+	return slices.Sorted(maps.Keys(values))
 }
 
 func RenderRowLockWait(dialect gooq.Dialect, wait gooq.RowLockWait) (string, error) {

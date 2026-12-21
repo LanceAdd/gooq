@@ -52,14 +52,14 @@ func LocalTypeOf(dbType string) gooq.LocalType {
 	for changed {
 		changed = false
 		for _, suffix := range []string{" unsigned", " zerofill"} {
-			if strings.HasSuffix(typed, suffix) {
-				typed = strings.TrimSpace(strings.TrimSuffix(typed, suffix))
+			if trimmed, ok := strings.CutSuffix(typed, suffix); ok {
+				typed = strings.TrimSpace(trimmed)
 				changed = true
 			}
 		}
 	}
-	if index := strings.IndexByte(typed, '('); index > 0 {
-		typed = strings.TrimSpace(typed[:index])
+	if base, _, ok := strings.Cut(typed, "("); ok {
+		typed = strings.TrimSpace(base)
 	}
 	switch typed {
 	case "bool", "boolean":

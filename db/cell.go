@@ -13,8 +13,8 @@ import (
 )
 
 var (
-	timeType    = reflect.TypeOf(time.Time{})
-	scannerType = reflect.TypeOf((*sql.Scanner)(nil)).Elem()
+	timeType    = reflect.TypeFor[time.Time]()
+	scannerType = reflect.TypeFor[sql.Scanner]()
 )
 
 // Assign 把一个驱动值写进非空指针。
@@ -57,7 +57,7 @@ func Value[T any](record Record, field gooq.Field[T]) (T, error) {
 func ColumnOf[T any](result Result, field gooq.Field[T]) ([]T, error) {
 	out := make([]T, 0, len(result))
 	for _, row := range result {
-		value, err := Value[T](row, field)
+		value, err := Value(row, field)
 		if err != nil {
 			return nil, err
 		}
@@ -214,13 +214,11 @@ func scannerOf(dst reflect.Value) (sql.Scanner, bool) {
 		return nil, false
 	}
 	if dst.Type().Implements(scannerType) {
-		scanner, ok := dst.Interface().(sql.Scanner)
-		return scanner, ok
+		return reflect.TypeAssert[sql.Scanner](dst)
 	}
 	pointer := dst.Addr()
 	if pointer.Type().Implements(scannerType) {
-		scanner, ok := pointer.Interface().(sql.Scanner)
-		return scanner, ok
+		return reflect.TypeAssert[sql.Scanner](pointer)
 	}
 	return nil, false
 }

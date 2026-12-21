@@ -3,7 +3,7 @@ package gen
 import (
 	"fmt"
 	"path"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -28,7 +28,7 @@ func ParseTablesCheckConfig(raw any) (TablesCheckConfig, error) {
 		}
 	}
 	if len(unknown) > 0 {
-		sort.Strings(unknown)
+		slices.Sort(unknown)
 		return TablesCheckConfig{}, fmt.Errorf("gooq: gooq.tables.check has unknown field %q", unknown[0])
 	}
 	raw, ok = node["ignore"]

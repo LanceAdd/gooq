@@ -2,7 +2,8 @@ package dsl
 
 import (
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/db"
@@ -172,31 +173,28 @@ func (b *DMLBuilder) Keys(fields ...gooq.ColumnNamer) *DMLBuilder {
 
 func (b *DMLBuilder) Clone() *DMLBuilder {
 	newB := *b
-	newB.tenantIDs = copyTenantIDs(b.tenantIDs)
-	newB.conditions = append([]gooq.Expression(nil), b.conditions...)
+	newB.tenantIDs = slices.Clone(b.tenantIDs)
+	newB.conditions = slices.Clone(b.conditions)
 	newB.joins = cloneJoins(b.joins)
-	newB.returning = append([]gooq.Expression(nil), b.returning...)
-	newB.insertColumns = append([]string(nil), b.insertColumns...)
-	newB.setValues = append([]columnValue(nil), b.setValues...)
-	newB.updateKeys = append([]string(nil), b.updateKeys...)
+	newB.returning = slices.Clone(b.returning)
+	newB.insertColumns = slices.Clone(b.insertColumns)
+	newB.setValues = slices.Clone(b.setValues)
+	newB.updateKeys = slices.Clone(b.updateKeys)
 	if b.insertRows != nil {
 		newB.insertRows = make([][]columnValue, len(b.insertRows))
 		for i, row := range b.insertRows {
-			newB.insertRows[i] = append([]columnValue(nil), row...)
+			newB.insertRows[i] = slices.Clone(row)
 		}
 	}
 	if b.batchUpdateRows != nil {
 		newB.batchUpdateRows = make([][]columnValue, len(b.batchUpdateRows))
 		for i, row := range b.batchUpdateRows {
-			newB.batchUpdateRows[i] = append([]columnValue(nil), row...)
+			newB.batchUpdateRows[i] = slices.Clone(row)
 		}
 	}
 	if b.upsert != nil {
 		newUpsert := *b.upsert
-		newUpsert.updateMap = make(map[string]any, len(b.upsert.updateMap))
-		for k, v := range b.upsert.updateMap {
-			newUpsert.updateMap[k] = v
-		}
+		newUpsert.updateMap = maps.Clone(b.upsert.updateMap)
 		newB.upsert = &newUpsert
 	}
 	if b.selectBuilder != nil {
@@ -220,12 +218,7 @@ func Delete(t gooq.Table) *DMLBuilder {
 }
 
 func (b *DMLBuilder) Data(data map[string]any) *DMLBuilder {
-	keys := make([]string, 0, len(data))
-	for k := range data {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
+	for _, k := range slices.Sorted(maps.Keys(data)) {
 		b.setValues = append(b.setValues, columnValue{column: k, value: data[k]})
 	}
 	return b
