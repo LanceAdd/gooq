@@ -228,18 +228,29 @@ User.Age.Cast(gooq.LocalTypeString)             // CAST(`user`.`age` AS CHAR)（
 gooq.Raw("JSON_EXTRACT(data, ?)", "$.name")
 dsl.Select(User.Id).From(User).Where(gooq.Raw("age > ?", 18))
 
-// 自定义或通用函数：gooq.NewFunc 按 NAME(args...) 原样渲染。
-dsl.Select(gooq.NewFunc("JSON_EXTRACT", User.Name, gooq.Str("$.key"))).From(User)
+// 自定义函数：写成可复用的构造函数，由 RenderWith 提供 SQL。
+func jsonExtract(field gooq.Expression, path string) *gooq.FuncExpr {
+    return gooq.NewFunc(field, gooq.Str(path)).
+        RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
+            return "JSON_EXTRACT(" + argsSQL[0] + ", " + argsSQL[1] + ")"
+        })
+}
+
+dsl.Select(jsonExtract(User.Name, "$.key")).From(User)
 // SELECT JSON_EXTRACT(`user`.`name`, '$.key') FROM ...
 
-// 任意 FuncExpr 可挂方言渲染策略（实例级，无全局注册表）：
-concatPipe := gooq.NewFunc("CONCAT", User.Name, gooq.Str("-x")).
-    RenderWith(func(rc *gooq.RenderContext, argsSQL []string) string {
-        if rc.Dialect() == pgsql.Dialect {
-            return "(" + argsSQL[0] + " || " + argsSQL[1] + ")"
-        }
-        return "CONCAT(" + argsSQL[0] + ", " + argsSQL[1] + ")"
-    })
+// 跨方言渲染同样写在构造函数里（实例级，无全局注册表）；未挂 RenderWith 的 FuncExpr 渲染失败。
+func concatPipe(a, b gooq.Expression) *gooq.FuncExpr {
+    return gooq.NewFunc(a, b).
+        RenderWith(func(rc *gooq.RenderContext, argsSQL []string) string {
+            if rc.Dialect() == pgsql.Dialect {
+                return "(" + argsSQL[0] + " || " + argsSQL[1] + ")"
+            }
+            return "CONCAT(" + argsSQL[0] + ", " + argsSQL[1] + ")"
+        })
+}
+
+dsl.Select(concatPipe(User.Name, gooq.Str("-x"))).From(User)
 // 自定义表达式节点实现 gooq.Expression。Render 只返回 SQL，参数经 rc.AddArg 累积。
 ```
 

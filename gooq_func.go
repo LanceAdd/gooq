@@ -1,15 +1,17 @@
 package gooq
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // RenderFn 是函数的渲染策略：接收已渲染的参数 SQL 片段，返回函数 SQL。
 // 参数只经 RenderContext.AddArg 累积。
 type RenderFn func(rc *RenderContext, argsSQL []string) string
 
-// FuncExpr 是函数表达式节点：NAME(args...)。
+// FuncExpr 是函数表达式节点：持参数字段与实例级渲染策略。
 // 方言差异通过 RenderWith 挂实例级渲染策略；结构选项（分隔符/去重等）由构造器捕获。
 type FuncExpr struct {
-	name   string
 	args   []any
 	alias  string
 	over   *overClause
@@ -17,9 +19,9 @@ type FuncExpr struct {
 	render RenderFn
 }
 
-// NewFunc 构造通用函数节点（无方言感知，按 NAME(args...) 渲染）。
-func NewFunc(name string, args ...any) *FuncExpr {
-	return &FuncExpr{name: name, args: args}
+// NewFunc 构造函数节点。渲染策略由 RenderWith 提供，未提供时渲染失败。
+func NewFunc(args ...any) *FuncExpr {
+	return &FuncExpr{args: args}
 }
 
 // RenderWith 挂载实例级渲染策略（非全局注册表）。
@@ -51,6 +53,10 @@ func (f *FuncExpr) Filter(cond Expression) *FuncExpr {
 }
 
 func (f *FuncExpr) Render(rc *RenderContext) string {
+	if f.render == nil {
+		rc.Fail(fmt.Errorf("gooq: function renderer is required"))
+		return ""
+	}
 	var argsSQL []string
 	for _, arg := range f.args {
 		if expr, ok := arg.(Expression); ok {
@@ -59,12 +65,7 @@ func (f *FuncExpr) Render(rc *RenderContext) string {
 		}
 		argsSQL = append(argsSQL, rc.AddArg(arg))
 	}
-	var sql string
-	if f.render != nil {
-		sql = f.render(rc, argsSQL)
-	} else {
-		sql = f.name + "(" + strings.Join(argsSQL, ", ") + ")"
-	}
+	sql := f.render(rc, argsSQL)
 	if f.filter != nil {
 		sql += " FILTER (WHERE " + rc.Render(f.filter) + ")"
 	}

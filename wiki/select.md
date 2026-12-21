@@ -230,18 +230,30 @@ User.Age.Cast(gooq.LocalTypeString)             // CAST(`user`.`age` AS CHAR)（
 gooq.Raw("JSON_EXTRACT(data, ?)", "$.name")
 dsl.Select(User.Id).From(User).Where(gooq.Raw("age > ?", 18))
 
-// Custom or generic functions: gooq.NewFunc renders NAME(args...) as-is.
-dsl.Select(gooq.NewFunc("JSON_EXTRACT", User.Name, gooq.Str("$.key"))).From(User)
+// Custom functions: wrap each one in a reusable constructor; RenderWith supplies the SQL.
+func jsonExtract(field gooq.Expression, path string) *gooq.FuncExpr {
+    return gooq.NewFunc(field, gooq.Str(path)).
+        RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
+            return "JSON_EXTRACT(" + argsSQL[0] + ", " + argsSQL[1] + ")"
+        })
+}
+
+dsl.Select(jsonExtract(User.Name, "$.key")).From(User)
 // SELECT JSON_EXTRACT(`user`.`name`, '$.key') FROM ...
 
-// Attach a dialect render strategy to any FuncExpr (instance-scoped, no global registry):
-concatPipe := gooq.NewFunc("CONCAT", User.Name, gooq.Str("-x")).
-    RenderWith(func(rc *gooq.RenderContext, argsSQL []string) string {
-        if rc.Dialect() == pgsql.Dialect {
-            return "(" + argsSQL[0] + " || " + argsSQL[1] + ")"
-        }
-        return "CONCAT(" + argsSQL[0] + ", " + argsSQL[1] + ")"
-    })
+// Dialect-specific rendering uses the same constructor shape (instance-scoped, no global registry).
+// A FuncExpr without RenderWith fails at render time.
+func concatPipe(a, b gooq.Expression) *gooq.FuncExpr {
+    return gooq.NewFunc(a, b).
+        RenderWith(func(rc *gooq.RenderContext, argsSQL []string) string {
+            if rc.Dialect() == pgsql.Dialect {
+                return "(" + argsSQL[0] + " || " + argsSQL[1] + ")"
+            }
+            return "CONCAT(" + argsSQL[0] + ", " + argsSQL[1] + ")"
+        })
+}
+
+dsl.Select(concatPipe(User.Name, gooq.Str("-x"))).From(User)
 // A custom expression node implements gooq.Expression. Render returns SQL; arguments go through rc.AddArg.
 ```
 

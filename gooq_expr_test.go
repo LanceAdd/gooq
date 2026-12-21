@@ -18,6 +18,16 @@ func renderExpr(spec gooq.DialectSpec, e gooq.Expression) (string, []any) {
 	return rc.Render(e), rc.Args()
 }
 
+func TestFuncExprRequiresRenderer(t *testing.T) {
+	gtest.C(t, func(t *gtest.T) {
+		rc := gooq.NewRenderContext(mysql.Spec{})
+		sqlText := rc.Render(gooq.NewFunc(gooq.Raw("x")))
+		t.Assert(sqlText, "")
+		t.AssertNE(rc.Err(), nil)
+		t.Assert(rc.Err().Error(), "gooq: function renderer is required")
+	})
+}
+
 func TestDsl_Arith(t *testing.T) {
 	gtest.C(t, func(t *gtest.T) {
 		cases := []struct {
