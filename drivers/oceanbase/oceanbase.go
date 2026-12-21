@@ -14,6 +14,7 @@ import (
 
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/db"
+	sqloceanbase "github.com/lanceadd/gooq/dialect/oceanbase"
 )
 
 type oceanbaseDriver struct{}
@@ -26,7 +27,7 @@ func init() {
 
 func (oceanbaseDriver) Names() []string { return []string{"oceanbase"} }
 
-func (oceanbaseDriver) Dialect() gooq.Dialect { return gooq.DialectOceanBase }
+func (oceanbaseDriver) Dialect() gooq.DialectSpec { return sqloceanbase.Spec{} }
 
 func (oceanbaseDriver) SQLDriver() string { return "mysql" }
 
@@ -118,7 +119,7 @@ func (oceanbaseDriver) Columns(ctx context.Context, query db.Queryer, table stri
 }
 
 func (oceanbaseDriver) SchemaSQL(name string) (string, error) {
-	quoted, err := db.QuoteIdent(gooq.DialectOceanBase, name)
+	quoted, err := db.QuoteIdent(sqloceanbase.Spec{}, name)
 	if err != nil {
 		return "", err
 	}

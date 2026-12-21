@@ -15,6 +15,7 @@ import (
 
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/db"
+	sqldm "github.com/lanceadd/gooq/dialect/dm"
 )
 
 const (
@@ -32,7 +33,7 @@ func init() {
 
 func (dmDriver) Names() []string { return []string{"dm"} }
 
-func (dmDriver) Dialect() gooq.Dialect { return gooq.DialectDM }
+func (dmDriver) Dialect() gooq.DialectSpec { return sqldm.Spec{} }
 
 func (dmDriver) SQLDriver() string { return "dm" }
 
@@ -247,7 +248,7 @@ func columnType(dataType, dataLength string) string {
 }
 
 func (dmDriver) SchemaSQL(name string) (string, error) {
-	quoted, err := db.QuoteIdent(gooq.DialectDM, name)
+	quoted, err := db.QuoteIdent(sqldm.Spec{}, name)
 	if err != nil {
 		return "", err
 	}

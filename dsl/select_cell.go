@@ -51,8 +51,8 @@ func (b *SelectBuilder) Column(ctx context.Context, dest any) error {
 	if err := db.CheckColumn(dest); err != nil {
 		return err
 	}
-	return b.readCell(ctx, dest, "column", func(dialect gooq.Dialect) (string, []any, error) {
-		return b.ToSql(dialect)
+	return b.readCell(ctx, dest, "column", func(spec gooq.DialectSpec) (string, []any, error) {
+		return b.ToSql(spec)
 	}, execColumnExact)
 }
 
@@ -63,7 +63,7 @@ func errManyRows(limit int) error {
 // oneRowSQL 准备只返回一行的语句。Limit 为 1 时原样渲染，可以带 Offset。
 // 还没有 Limit 时，这次执行补 LIMIT 1 并保留 Offset，不改调用方的查询链。
 // Limit 大于 1 时返回错误。
-func (b *SelectBuilder) oneRowSQL(dialect gooq.Dialect) (string, []any, error) {
+func (b *SelectBuilder) oneRowSQL(spec gooq.DialectSpec) (string, []any, error) {
 	if b.limit > 1 {
 		return "", nil, errManyRows(b.limit)
 	}
@@ -72,12 +72,12 @@ func (b *SelectBuilder) oneRowSQL(dialect gooq.Dialect) (string, []any, error) {
 		query = b.Clone()
 		query.limit = 1
 	}
-	return query.ToSql(dialect)
+	return query.ToSql(spec)
 }
 
 func (b *SelectBuilder) readCell(
 	ctx context.Context, dest any, kind string,
-	prepare func(gooq.Dialect) (string, []any, error),
+	prepare func(gooq.DialectSpec) (string, []any, error),
 	run func(context.Context, executor, string, []any, any) error,
 ) error {
 	restore, err := b.bind(ctx)
@@ -88,8 +88,8 @@ func (b *SelectBuilder) readCell(
 	if b.pageCacheOpt != nil {
 		return errPageCache
 	}
-	dialect := b.dialect()
-	sql, args, err := prepare(dialect)
+	spec := b.dialectSpec()
+	sql, args, err := prepare(spec)
 	if err != nil {
 		return err
 	}

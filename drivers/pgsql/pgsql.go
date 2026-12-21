@@ -13,6 +13,7 @@ import (
 
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/db"
+	sqlpgsql "github.com/lanceadd/gooq/dialect/pgsql"
 )
 
 type postgresDriver struct{}
@@ -25,7 +26,7 @@ func init() {
 
 func (postgresDriver) Names() []string { return []string{"pgsql", "postgres"} }
 
-func (postgresDriver) Dialect() gooq.Dialect { return gooq.DialectPgsql }
+func (postgresDriver) Dialect() gooq.DialectSpec { return sqlpgsql.Spec{} }
 
 func (postgresDriver) SQLDriver() string { return "postgres" }
 
@@ -162,7 +163,7 @@ WHERE n.nspname = current_schema()
 }
 
 func (postgresDriver) SchemaSQL(name string) (string, error) {
-	quoted, err := db.QuoteIdent(gooq.DialectPgsql, name)
+	quoted, err := db.QuoteIdent(sqlpgsql.Spec{}, name)
 	if err != nil {
 		return "", err
 	}

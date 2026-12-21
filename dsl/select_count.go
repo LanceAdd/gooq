@@ -52,33 +52,33 @@ func (b *SelectBuilder) existsBuilder() *SelectBuilder {
 
 // checkedSQL 在改写语句之前校验构造错误和原查询的方言能力。
 // 包裹后的外层查询看不到内层 GROUP BY 扩展，也不会带回 buildErr。
-func (b *SelectBuilder) checkedSQL(dialect gooq.Dialect, build func() *SelectBuilder) (string, []any, error) {
+func (b *SelectBuilder) checkedSQL(spec gooq.DialectSpec, build func() *SelectBuilder) (string, []any, error) {
 	if b.buildErr != nil {
 		return "", nil, b.buildErr
 	}
-	if err := b.ValidateDialect(dialect); err != nil {
+	rc := gooq.NewRenderContext(spec)
+	if err := rc.Err(); err != nil {
 		return "", nil, err
 	}
-	return build().ToSql(dialect)
+	if err := b.ValidateDialect(spec); err != nil {
+		return "", nil, err
+	}
+	return build().ToSql(spec)
 }
 
 // existsSQL 渲染存在性探测。普通方言是 SELECT EXISTS (SELECT 1 ...)。
 // 达梦是 SELECT COUNT(*) FROM (SELECT 1 ...) WHERE ROWNUM = 1。
-func (b *SelectBuilder) existsSQL(dialect gooq.Dialect) (string, []any, error) {
-	sql, args, err := b.checkedSQL(dialect, b.existsBuilder)
+func (b *SelectBuilder) existsSQL(spec gooq.DialectSpec) (string, []any, error) {
+	sql, args, err := b.checkedSQL(spec, b.existsBuilder)
 	if err != nil {
 		return "", nil, err
 	}
-	spec, err := gooq.DialectSpecOf(dialect)
-	if err != nil {
-		return "", nil, err
-	}
-	return spec.RenderExists(gooq.NewRenderContext(dialect), sql), args, nil
+	return spec.RenderExists(gooq.NewRenderContext(spec), sql), args, nil
 }
 
 // countValue 执行 COUNT(*) 查询（Count/RowsAndCount 共用）。
-func (b *SelectBuilder) countValue(ctx context.Context, dialect gooq.Dialect) (int64, error) {
-	sql, args, err := b.countSQL(dialect)
+func (b *SelectBuilder) countValue(ctx context.Context, spec gooq.DialectSpec) (int64, error) {
+	sql, args, err := b.countSQL(spec)
 	if err != nil {
 		return 0, err
 	}
@@ -90,8 +90,8 @@ func (b *SelectBuilder) countValue(ctx context.Context, dialect gooq.Dialect) (i
 }
 
 // countSQL 生成 COUNT(*) 查询 SQL（Count 缓存 key 与 countValue 共用）。
-func (b *SelectBuilder) countSQL(dialect gooq.Dialect) (string, []any, error) {
-	return b.checkedSQL(dialect, b.countBuilderOf)
+func (b *SelectBuilder) countSQL(spec gooq.DialectSpec) (string, []any, error) {
+	return b.checkedSQL(spec, b.countBuilderOf)
 }
 
 // Count 返回去掉分页和排序之后的结果行数。查询链上的 Page 或 Limit 在执行时去掉。
@@ -101,8 +101,8 @@ func (b *SelectBuilder) Count(ctx context.Context) (int64, error) {
 		return 0, err
 	}
 	defer restore()
-	dialect := b.dialect()
-	sql, args, err := b.countSQL(dialect)
+	spec := b.dialectSpec()
+	sql, args, err := b.countSQL(spec)
 	if err != nil {
 		return 0, err
 	}
@@ -121,8 +121,8 @@ func (b *SelectBuilder) Exists(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	defer restore()
-	dialect := b.dialect()
-	sql, args, err := b.existsSQL(dialect)
+	spec := b.dialectSpec()
+	sql, args, err := b.existsSQL(spec)
 	if err != nil {
 		return false, err
 	}

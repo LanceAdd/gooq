@@ -1,41 +1,31 @@
-// Package fn 是 gooq 的数据库函数库：统一函数节点、标准函数构造器与方言渲染策略。
-package fn
+package gooq
 
-import (
-	"strings"
+import "strings"
 
-	"github.com/lanceadd/gooq"
-)
+// RenderFn 是函数的渲染策略：接收已渲染的参数 SQL 片段，返回函数 SQL。
+// 参数只经 RenderContext.AddArg 累积。
+type RenderFn func(rc *RenderContext, argsSQL []string) string
 
-// RenderFn 是函数的方言渲染策略：接收已渲染的参数 SQL 片段，返回函数 SQL。
-// 参数只经 RenderContext.AddArg 累积。不支持该函数时调用 rc.Fail。
-type RenderFn func(rc *gooq.RenderContext, argsSQL []string) string
-
-// FuncExpr 是所有函数表达式的统一节点：NAME(args...)。
+// FuncExpr 是函数表达式节点：NAME(args...)。
 // 方言差异通过 RenderWith 挂实例级渲染策略；结构选项（分隔符/去重等）由构造器捕获。
 type FuncExpr struct {
-	name     string
-	args     []any
-	alias    string
-	over     *overClause
-	filter   gooq.Expression
-	render   RenderFn
-	validate func(gooq.Dialect) error
+	name   string
+	args   []any
+	alias  string
+	over   *overClause
+	filter Expression
+	render RenderFn
 }
 
-// New 构造通用函数节点（无方言感知，按 NAME(args...) 渲染）。
-func New(name string, args ...any) *FuncExpr {
+// NewFunc 构造通用函数节点（无方言感知，按 NAME(args...) 渲染）。
+func NewFunc(name string, args ...any) *FuncExpr {
 	return &FuncExpr{name: name, args: args}
 }
 
-// RenderWith 挂载方言渲染策略（实例级，非全局注册表）并返回自身便于链式。
+// RenderWith 挂载实例级渲染策略（非全局注册表）。
 func (f *FuncExpr) RenderWith(render RenderFn) *FuncExpr {
 	f.render = render
 	return f
-}
-
-func (f *FuncExpr) Name() string {
-	return f.name
 }
 
 func (f *FuncExpr) As(alias string) *FuncExpr {
@@ -43,27 +33,27 @@ func (f *FuncExpr) As(alias string) *FuncExpr {
 	return f
 }
 
-func (f *FuncExpr) Over(partitionBy []gooq.Expression, orderBy []gooq.Expression) *FuncExpr {
+func (f *FuncExpr) Over(partitionBy []Expression, orderBy []Expression) *FuncExpr {
 	f.over = &overClause{partitionBy: partitionBy, orderBy: orderBy}
 	return f
 }
 
 func (f *FuncExpr) OverFrame(
-	partitionBy []gooq.Expression, orderBy []gooq.Expression, frame WindowFrame,
+	partitionBy []Expression, orderBy []Expression, frame WindowFrame,
 ) *FuncExpr {
 	f.over = &overClause{partitionBy: partitionBy, orderBy: orderBy, frame: &frame}
 	return f
 }
 
-func (f *FuncExpr) Filter(cond gooq.Expression) *FuncExpr {
+func (f *FuncExpr) Filter(cond Expression) *FuncExpr {
 	f.filter = cond
 	return f
 }
 
-func (f *FuncExpr) Render(rc *gooq.RenderContext) string {
+func (f *FuncExpr) Render(rc *RenderContext) string {
 	var argsSQL []string
 	for _, arg := range f.args {
-		if expr, ok := arg.(gooq.Expression); ok {
+		if expr, ok := arg.(Expression); ok {
 			argsSQL = append(argsSQL, rc.Render(expr))
 			continue
 		}
@@ -87,17 +77,10 @@ func (f *FuncExpr) Render(rc *gooq.RenderContext) string {
 	return sql
 }
 
-func (f *FuncExpr) ValidateDialect(d gooq.Dialect) error {
-	if f.validate != nil {
-		return f.validate(d)
-	}
-	return nil
-}
-
-func (f *FuncExpr) SubExpressions() []gooq.Expression {
-	var subs []gooq.Expression
+func (f *FuncExpr) SubExpressions() []Expression {
+	var subs []Expression
 	for _, arg := range f.args {
-		if expr, ok := arg.(gooq.Expression); ok {
+		if expr, ok := arg.(Expression); ok {
 			subs = append(subs, expr)
 		}
 	}
@@ -112,8 +95,8 @@ func (f *FuncExpr) SubExpressions() []gooq.Expression {
 }
 
 type overClause struct {
-	partitionBy []gooq.Expression
-	orderBy     []gooq.Expression
+	partitionBy []Expression
+	orderBy     []Expression
 	frame       *WindowFrame
 }
 
@@ -132,7 +115,7 @@ func RangeFrame(start, end string) WindowFrame {
 	return WindowFrame{unit: "RANGE", start: start, end: end}
 }
 
-func renderOver(rc *gooq.RenderContext, over *overClause) string {
+func renderOver(rc *RenderContext, over *overClause) string {
 	var overParts []string
 	if len(over.partitionBy) > 0 {
 		var parts []string

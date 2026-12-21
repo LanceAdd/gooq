@@ -14,6 +14,7 @@ import (
 
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/db"
+	sqltidb "github.com/lanceadd/gooq/dialect/tidb"
 )
 
 type tidbDriver struct{}
@@ -26,7 +27,7 @@ func init() {
 
 func (tidbDriver) Names() []string { return []string{"tidb"} }
 
-func (tidbDriver) Dialect() gooq.Dialect { return gooq.DialectTiDB }
+func (tidbDriver) Dialect() gooq.DialectSpec { return sqltidb.Spec{} }
 
 func (tidbDriver) SQLDriver() string { return "mysql" }
 
@@ -118,7 +119,7 @@ func (tidbDriver) Columns(ctx context.Context, query db.Queryer, table string) (
 }
 
 func (tidbDriver) SchemaSQL(name string) (string, error) {
-	quoted, err := db.QuoteIdent(gooq.DialectTiDB, name)
+	quoted, err := db.QuoteIdent(sqltidb.Spec{}, name)
 	if err != nil {
 		return "", err
 	}

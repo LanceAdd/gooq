@@ -30,15 +30,14 @@ func validIdent(name string) error {
 	return nil
 }
 
-// QuoteIdent 用已注册的渲染方言给一个普通标识符加引号。
-// 标识符不合法或方言未注册时返回错误。
-func QuoteIdent(dialect gooq.Dialect, name string) (string, error) {
+// QuoteIdent 用给定方言实现给一个普通标识符加引号。
+// 标识符不合法或方言为空时返回错误。
+func QuoteIdent(spec gooq.DialectSpec, name string) (string, error) {
 	if err := validIdent(name); err != nil {
 		return "", err
 	}
-	spec := gooq.LookupDialect(dialect)
-	if spec == nil {
-		return "", fmt.Errorf("gooq: dialect %q is not registered", dialect)
+	if spec == nil || spec.Name() == "" {
+		return "", fmt.Errorf("gooq: dialect is required")
 	}
 	return spec.Quote(name), nil
 }

@@ -25,22 +25,18 @@ func (b *DMLBuilder) installTenant(rc *gooq.RenderContext) {
 	rc.PushTenant(b.tenantIDs)
 }
 
-// ToSql 用指定方言渲染 SQL，不传方言时默认 MySQL。
-func (b *DMLBuilder) ToSql(dialects ...gooq.Dialect) (string, []any, error) {
+// ToSql 用指定方言实现渲染 SQL，不修改构建器状态。
+func (b *DMLBuilder) ToSql(spec gooq.DialectSpec) (string, []any, error) {
 	if b.err != nil {
 		return "", nil, b.err
 	}
-	var dialect = gooq.DialectMySQL
-	if len(dialects) > 0 && dialects[0] != "" {
-		dialect = dialects[0]
-	}
-	if _, err := gooq.DialectSpecOf(dialect); err != nil {
+	rc := gooq.NewRenderContext(spec)
+	if err := rc.Err(); err != nil {
 		return "", nil, err
 	}
 	if (b.kind == dmlUpdate || b.kind == dmlDelete) && len(b.batchUpdateRows) > 0 {
 		return "", nil, fmt.Errorf("gooq: batch delete/update renders multiple SQL, use Exec")
 	}
-	rc := gooq.NewRenderContext(dialect)
 	b.installShard(rc)
 	b.installTenant(rc)
 	var (
@@ -140,7 +136,10 @@ func (b *DMLBuilder) renderInsert(rc *gooq.RenderContext) (string, []any, error)
 		rows[i] = placeholders
 	}
 	spec := rc.Spec()
-	if b.upsert != nil && spec != nil {
+	if spec == nil {
+		return "", nil, rc.Err()
+	}
+	if b.upsert != nil {
 		if renderer, ok := spec.(gooq.InsertRenderer); ok {
 			sqlStr, err := renderer.RenderInsert(rc, gooq.InsertStatement{
 				Table:   tableNameSQL(rc, b.table),
@@ -168,18 +167,14 @@ func (b *DMLBuilder) renderInsert(rc *gooq.RenderContext) (string, []any, error)
 		joined[i] = "(" + strings.Join(row, ", ") + ")"
 	}
 	doNothing := b.upsert != nil && b.upsert.doNothing
-	insertKeyword := "INSERT"
-	if spec != nil {
-		insertKeyword = spec.InsertKeyword(doNothing)
-	}
 	var sqlStr = fmt.Sprintf(
 		"%s INTO %s (%s) VALUES %s",
-		insertKeyword,
+		spec.InsertKeyword(doNothing),
 		tableNameSQL(rc, b.table),
 		strings.Join(quoteColumns(rc, columns), ", "),
 		strings.Join(joined, ", "),
 	)
-	if b.upsert != nil && spec != nil {
+	if b.upsert != nil {
 		upsertSQL, err := spec.RenderUpsert(rc, gooq.UpsertClause{
 			DoNothing:    b.upsert.doNothing,
 			ConflictCols: b.upsert.conflictCols,
@@ -250,7 +245,7 @@ func joinsBeforeSet(spec gooq.DialectSpec) bool {
 func (b *DMLBuilder) renderUpdateStatement(rc *gooq.RenderContext, renderSets func() string) (string, []any, error) {
 	spec := rc.Spec()
 	if spec == nil {
-		return "", nil, fmt.Errorf("gooq: dialect %q is not registered", rc.Dialect())
+		return "", nil, rc.Err()
 	}
 	target := renderTableName(rc, b.table)
 	setMark := len(rc.Args())
@@ -311,7 +306,7 @@ func (b *DMLBuilder) validateBatchUpdateKeys(keys []string) error {
 	return nil
 }
 
-func (b *DMLBuilder) renderBatchDML(dialect gooq.Dialect) ([]string, [][]any, error) {
+func (b *DMLBuilder) renderBatchDML(spec gooq.DialectSpec) ([]string, [][]any, error) {
 	if len(b.joins) > 0 {
 		return nil, nil, fmt.Errorf("gooq: batch delete/update does not support JOIN")
 	}
@@ -348,7 +343,7 @@ func (b *DMLBuilder) renderBatchDML(dialect gooq.Dialect) ([]string, [][]any, er
 		if b.kind == dmlUpdate && len(sets) == 0 {
 			continue
 		}
-		rc := gooq.NewRenderContext(dialect)
+		rc := gooq.NewRenderContext(spec)
 		b.installShard(rc)
 		b.installTenant(rc)
 		if err := b.rejectTenantSets(rc, sets); err != nil {
@@ -406,7 +401,7 @@ func (b *DMLBuilder) renderDelete(rc *gooq.RenderContext) (string, []any, error)
 	}
 	spec := rc.Spec()
 	if spec == nil {
-		return "", nil, fmt.Errorf("gooq: dialect %q is not registered", rc.Dialect())
+		return "", nil, rc.Err()
 	}
 	sqlStr, err := spec.RenderDelete(rc, renderTableName(rc, b.table), b.joinRenders(rc), b.renderWhere(rc))
 	if err != nil {
@@ -508,10 +503,11 @@ func (b *DMLBuilder) renderReturning(rc *gooq.RenderContext) (string, error) {
 	if len(b.returning) == 0 {
 		return "", nil
 	}
-	var keyword string
-	if rc.Spec() != nil {
-		keyword = rc.Spec().Returning()
+	spec := rc.Spec()
+	if spec == nil {
+		return "", rc.Err()
 	}
+	keyword := spec.Returning()
 	if keyword == "" {
 		return "", fmt.Errorf("gooq: RETURNING is not supported by dialect %s", rc.Dialect())
 	}

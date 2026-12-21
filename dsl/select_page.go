@@ -16,18 +16,18 @@ func (b *SelectBuilder) RowsAndCount(ctx context.Context) (db.Result, int64, err
 		return nil, 0, err
 	}
 	defer restore()
-	dialect := b.dialect()
+	spec := b.dialectSpec()
 	if b.pageCacheOpt != nil {
-		return b.rowsAndCountWithCache(ctx, dialect)
+		return b.rowsAndCountWithCache(ctx, spec)
 	}
-	count, err := b.countValue(ctx, dialect)
+	count, err := b.countValue(ctx, spec)
 	if err != nil {
 		return nil, 0, err
 	}
 	if count == 0 {
 		return nil, 0, nil
 	}
-	rows, err := b.rowsValue(ctx, dialect)
+	rows, err := b.rowsValue(ctx, spec)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -48,12 +48,12 @@ func (b *SelectBuilder) cacheFieldNames() (dataField, countField string) {
 }
 
 // compositeCacheBegin 复合缓存入口：校验 HashCacheAdapter、计算 key、一次取出整个 hash 记录。
-func (b *SelectBuilder) compositeCacheBegin(ctx context.Context, dialect gooq.Dialect, kind string) (HashCacheAdapter, string, map[string][]byte, error) {
+func (b *SelectBuilder) compositeCacheBegin(ctx context.Context, spec gooq.DialectSpec, kind string) (HashCacheAdapter, string, map[string][]byte, error) {
 	adapter := GetHashCacheAdapter()
 	if adapter == nil {
 		return nil, "", nil, fmt.Errorf("gooq: PageCache requires HashCacheAdapter, use SetHashCacheAdapter")
 	}
-	key, err := b.compositeCacheKey(dialect, kind)
+	key, err := b.compositeCacheKey(spec, kind)
 	if err != nil {
 		return nil, "", nil, err
 	}
@@ -67,7 +67,7 @@ func (b *SelectBuilder) compositeCacheBegin(ctx context.Context, dialect gooq.Di
 // resolveCompositeCount 处理复合缓存 count field：命中反序列化；未命中查询回填
 // （count=0 且非 Force 不缓存并短路）。short 为 true 时调用方直接返回空结果。
 func (b *SelectBuilder) resolveCompositeCount(
-	ctx context.Context, dialect gooq.Dialect, adapter HashCacheAdapter, key, countField string, fields map[string][]byte,
+	ctx context.Context, spec gooq.DialectSpec, adapter HashCacheAdapter, key, countField string, fields map[string][]byte,
 ) (count int64, short bool, err error) {
 	codec := GetCacheCodec()
 	if payload, ok := fields[countField]; ok {
@@ -76,7 +76,7 @@ func (b *SelectBuilder) resolveCompositeCount(
 		}
 		return count, count == 0, nil
 	}
-	count, err = b.countValue(ctx, dialect)
+	count, err = b.countValue(ctx, spec)
 	if err != nil {
 		return 0, false, err
 	}
@@ -89,21 +89,21 @@ func (b *SelectBuilder) resolveCompositeCount(
 	return count, count == 0, nil
 }
 
-func (b *SelectBuilder) rowsAndCountWithCache(ctx context.Context, dialect gooq.Dialect) (db.Result, int64, error) {
+func (b *SelectBuilder) rowsAndCountWithCache(ctx context.Context, spec gooq.DialectSpec) (db.Result, int64, error) {
 	if executorInTx(b.executor) {
-		count, err := b.countValue(ctx, dialect)
+		count, err := b.countValue(ctx, spec)
 		if err != nil || count == 0 {
 			return nil, count, err
 		}
-		rows, err := b.rowsValue(ctx, dialect)
+		rows, err := b.rowsValue(ctx, spec)
 		return rows, count, err
 	}
 	dataField, countField := b.cacheFieldNames()
-	adapter, key, fields, err := b.compositeCacheBegin(ctx, dialect, "rows")
+	adapter, key, fields, err := b.compositeCacheBegin(ctx, spec, "rows")
 	if err != nil {
 		return nil, 0, err
 	}
-	count, short, err := b.resolveCompositeCount(ctx, dialect, adapter, key, countField, fields)
+	count, short, err := b.resolveCompositeCount(ctx, spec, adapter, key, countField, fields)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -118,7 +118,7 @@ func (b *SelectBuilder) rowsAndCountWithCache(ctx context.Context, dialect gooq.
 		}
 		return rows, count, nil
 	}
-	rows, err := b.rowsValue(ctx, dialect)
+	rows, err := b.rowsValue(ctx, spec)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -154,15 +154,15 @@ func (b *SelectBuilder) ColumnAndCount(ctx context.Context, dest any) (int64, er
 		return 0, err
 	}
 	defer restore()
-	dialect := b.dialect()
+	spec := b.dialectSpec()
 	if b.pageCacheOpt != nil {
-		return b.columnAndCountWithCache(ctx, dialect, dest)
+		return b.columnAndCountWithCache(ctx, spec, dest)
 	}
-	count, err := b.countValue(ctx, dialect)
+	count, err := b.countValue(ctx, spec)
 	if err != nil || count == 0 {
 		return count, err
 	}
-	sql, args, err := b.ToSql(dialect)
+	sql, args, err := b.ToSql(spec)
 	if err != nil {
 		return 0, err
 	}
@@ -172,13 +172,13 @@ func (b *SelectBuilder) ColumnAndCount(ctx context.Context, dest any) (int64, er
 	return count, nil
 }
 
-func (b *SelectBuilder) columnAndCountWithCache(ctx context.Context, dialect gooq.Dialect, dest any) (int64, error) {
+func (b *SelectBuilder) columnAndCountWithCache(ctx context.Context, spec gooq.DialectSpec, dest any) (int64, error) {
 	if executorInTx(b.executor) {
-		count, err := b.countValue(ctx, dialect)
+		count, err := b.countValue(ctx, spec)
 		if err != nil || count == 0 {
 			return count, err
 		}
-		sql, args, err := b.ToSql(dialect)
+		sql, args, err := b.ToSql(spec)
 		if err != nil {
 			return 0, err
 		}
@@ -188,11 +188,11 @@ func (b *SelectBuilder) columnAndCountWithCache(ctx context.Context, dialect goo
 		return count, nil
 	}
 	dataField, countField := b.cacheFieldNames()
-	adapter, key, fields, err := b.compositeCacheBegin(ctx, dialect, "column")
+	adapter, key, fields, err := b.compositeCacheBegin(ctx, spec, "column")
 	if err != nil {
 		return 0, err
 	}
-	count, short, err := b.resolveCompositeCount(ctx, dialect, adapter, key, countField, fields)
+	count, short, err := b.resolveCompositeCount(ctx, spec, adapter, key, countField, fields)
 	if err != nil || short {
 		return count, err
 	}
@@ -203,7 +203,7 @@ func (b *SelectBuilder) columnAndCountWithCache(ctx context.Context, dialect goo
 		}
 		return count, nil
 	}
-	sql, args, err := b.ToSql(dialect)
+	sql, args, err := b.ToSql(spec)
 	if err != nil {
 		return 0, err
 	}

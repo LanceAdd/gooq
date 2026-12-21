@@ -11,12 +11,20 @@ func parenthesizeSQL(sql string) string {
 	return "(" + sql + ")"
 }
 
+// lateralJoinRejecter 由不支持 LATERAL 连接的方言实现。
+type lateralJoinRejecter interface {
+	RejectLateralJoin() bool
+}
+
 func joinKeywordSQL(rc *gooq.RenderContext, keyword string) string {
-	if spec := rc.Spec(); spec != nil {
-		keyword = spec.JoinKeyword(keyword)
+	spec := rc.Spec()
+	if spec == nil {
+		return keyword
 	}
-	if rc.Dialect() == gooq.DialectSQLite && strings.Contains(keyword, "LATERAL") {
-		rc.Fail(fmt.Errorf("gooq: LATERAL join is not supported by dialect %s", gooq.DialectSQLite))
+	keyword = spec.JoinKeyword(keyword)
+	if rejecter, ok := spec.(lateralJoinRejecter); ok && rejecter.RejectLateralJoin() &&
+		strings.Contains(keyword, "LATERAL") {
+		rc.Fail(fmt.Errorf("gooq: LATERAL join is not supported by dialect %s", rc.Dialect()))
 	}
 	return keyword
 }

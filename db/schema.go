@@ -67,10 +67,10 @@ func (d *DB) GetSchema() string {
 	return d.schema
 }
 
-func schemaSQL(dialect gooq.Dialect, name string) (string, error) {
-	drv := driverByDialect(dialect)
+func schemaSQL(spec gooq.DialectSpec, name string) (string, error) {
+	drv := driverByDialect(spec)
 	if drv == nil {
-		return "", fmt.Errorf("gooq: database driver for dialect %s is not registered", dialect)
+		return "", fmt.Errorf("gooq: database driver for dialect %s is not registered", spec.Name())
 	}
 	return drv.SchemaSQL(name)
 }

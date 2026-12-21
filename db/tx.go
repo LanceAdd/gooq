@@ -61,7 +61,7 @@ func (d *DB) BeginTx(ctx context.Context, opts TxOptions) (*Tx, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Tx{sql: sqlTx, db: d, dialect: d.dialect, ctx: ctx}, nil
+	return &Tx{sql: sqlTx, db: d, spec: d.spec, ctx: ctx}, nil
 }
 
 // Transaction 在事务里执行 fn。fn 返回 nil 时提交，返回错误或 panic 时回滚。
@@ -164,7 +164,7 @@ func (t *Tx) Transaction(ctx context.Context, fn func(ctx context.Context, tx *T
 func (t *Tx) Commit() error {
 	if t.depth > 0 {
 		t.depth--
-		if !supportsReleaseSavepoint(t.dialect) {
+		if !supportsReleaseSavepoint(t.spec) {
 			return nil
 		}
 		_, err := t.sql.ExecContext(t.context(), "RELEASE SAVEPOINT "+savepointName(t.depth))
@@ -193,7 +193,7 @@ func (t *Tx) Rollback() error {
 
 // SavePoint 在事务内建立具名保存点。名字按方言加引号。
 func (t *Tx) SavePoint(ctx context.Context, name string) error {
-	quoted, err := QuoteIdent(t.dialect, name)
+	quoted, err := QuoteIdent(t.spec, name)
 	if err != nil {
 		return err
 	}
@@ -203,7 +203,7 @@ func (t *Tx) SavePoint(ctx context.Context, name string) error {
 
 // RollbackTo 回滚到具名保存点。名字按方言加引号。
 func (t *Tx) RollbackTo(ctx context.Context, name string) error {
-	quoted, err := QuoteIdent(t.dialect, name)
+	quoted, err := QuoteIdent(t.spec, name)
 	if err != nil {
 		return err
 	}
@@ -250,8 +250,8 @@ type releaseSavepointDialect interface {
 	ReleaseSavepoint() bool
 }
 
-func supportsReleaseSavepoint(dialect gooq.Dialect) bool {
-	releaser, ok := gooq.LookupDialect(dialect).(releaseSavepointDialect)
+func supportsReleaseSavepoint(spec gooq.DialectSpec) bool {
+	releaser, ok := spec.(releaseSavepointDialect)
 	return !ok || releaser.ReleaseSavepoint()
 }
 

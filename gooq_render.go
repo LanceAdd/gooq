@@ -1,6 +1,9 @@
 package gooq
 
-import "slices"
+import (
+	"fmt"
+	"slices"
+)
 
 // Expression 是表达式节点。渲染只返回 SQL，参数经 RenderContext.AddArg 累积。
 type Expression interface {
@@ -43,12 +46,13 @@ type QueryShardState struct {
 	names map[*TableBase]string
 }
 
-func NewRenderContext(dialect Dialect) *RenderContext {
-	rc := &RenderContext{dialect: dialect}
-	if dialect != "" {
-		rc.spec = LookupDialect(dialect)
+func NewRenderContext(spec DialectSpec) *RenderContext {
+	if spec == nil || spec.Name() == "" {
+		rc := &RenderContext{}
+		rc.Fail(fmt.Errorf("gooq: dialect is required"))
+		return rc
 	}
-	return rc
+	return &RenderContext{dialect: spec.Name(), spec: spec}
 }
 
 func (rc *RenderContext) Dialect() Dialect {
@@ -81,7 +85,7 @@ func (rc *RenderContext) Fail(err error) {
 	}
 }
 
-// Quote 按方言引号包裹标识符。未注册方言使用双引号。
+// Quote 按方言引号包裹标识符。
 func (rc *RenderContext) Quote(ident string) string {
 	if rc.spec != nil {
 		return rc.spec.Quote(ident)
@@ -102,7 +106,7 @@ func (rc *RenderContext) placeholder(n int) string {
 	return "?"
 }
 
-// ShareLockKeyword 返回共享行锁子句。未注册方言回退为 FOR SHARE。
+// ShareLockKeyword 返回共享行锁子句。方言返回空串时回退为 FOR SHARE。
 func (rc *RenderContext) ShareLockKeyword() string {
 	if rc.spec != nil && rc.spec.ShareLock() != "" {
 		return rc.spec.ShareLock()

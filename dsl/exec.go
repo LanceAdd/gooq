@@ -12,7 +12,7 @@ import (
 )
 
 type executor interface {
-	Dialect() gooq.Dialect
+	Dialect() gooq.DialectSpec
 	GetAll(ctx context.Context, query string, args ...any) (db.Result, error)
 	GetOne(ctx context.Context, query string, args ...any) (db.Record, error)
 	Exec(ctx context.Context, query string, args ...any) (sql.Result, error)
@@ -62,16 +62,6 @@ func resolveExecutor(ctx context.Context, current executor, route db.Route, grou
 	return database, database.WithRoute(route), nil
 }
 
-func autoDialect(exec executor) gooq.Dialect {
-	if exec == nil {
-		return gooq.DialectMySQL
-	}
-	if dialect := exec.Dialect(); dialect != "" {
-		return dialect
-	}
-	return gooq.DialectMySQL
-}
-
 func execValue(ctx context.Context, exec executor, query string, args []any, dest any) error {
 	switch typed := exec.(type) {
 	case *db.DB:
@@ -118,4 +108,3 @@ var (
 	_ executor = (*db.DB)(nil)
 	_ executor = (*db.Tx)(nil)
 )
-

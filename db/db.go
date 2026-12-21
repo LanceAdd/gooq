@@ -74,7 +74,7 @@ type DB struct {
 	route     Route
 	schema    string
 	shared    bool
-	dialect   gooq.Dialect
+	spec      gooq.DialectSpec
 	driver    Driver
 	debug     *gtype.Bool
 	dryRun    *gtype.Bool
@@ -84,12 +84,12 @@ type DB struct {
 
 // Tx 是在主库连接上开启的事务。
 type Tx struct {
-	sql     *sql.Tx
-	db      *DB
-	dialect gooq.Dialect
-	ctx     context.Context
-	depth   int
-	closed  bool
+	sql    *sql.Tx
+	db     *DB
+	spec   gooq.DialectSpec
+	ctx    context.Context
+	depth  int
+	closed bool
 }
 
 // Queryer 是连接上用来读行和执行目录语句的部分。
@@ -123,16 +123,16 @@ func openGroup(group string, configs []Config) (*DB, error) {
 		}
 		if database.driver == nil {
 			database.driver = drv
-			database.dialect = drv.Dialect()
-		} else if drv.Dialect() != database.dialect {
+			database.spec = drv.Dialect()
+		} else if drv.Dialect().Name() != database.spec.Name() {
 			if opened.sql != nil {
 				_ = opened.sql.Close()
 			}
 			closeErr := database.Close()
 			if closeErr != nil {
-				return nil, fmt.Errorf("gooq: group %q mixes dialects %s and %s; close: %v", group, database.dialect, drv.Dialect(), closeErr)
+				return nil, fmt.Errorf("gooq: group %q mixes dialects %s and %s; close: %v", group, database.spec.Name(), drv.Dialect().Name(), closeErr)
 			}
-			return nil, fmt.Errorf("gooq: group %q mixes dialects %s and %s", group, database.dialect, drv.Dialect())
+			return nil, fmt.Errorf("gooq: group %q mixes dialects %s and %s", group, database.spec.Name(), drv.Dialect().Name())
 		}
 		if cfg.Role == RoleSlave {
 			database.slaves = append(database.slaves, opened)
@@ -338,12 +338,12 @@ func pick(nodes []node) (*sql.DB, error) {
 	return nodes[len(nodes)-1].sql, nil
 }
 
-func (d *DB) Dialect() gooq.Dialect {
-	return d.dialect
+func (d *DB) Dialect() gooq.DialectSpec {
+	return d.spec
 }
 
-func (t *Tx) Dialect() gooq.Dialect {
-	return t.dialect
+func (t *Tx) Dialect() gooq.DialectSpec {
+	return t.spec
 }
 
 // Query 执行查询并返回原始行。调用方负责关闭 rows。有从库时走从库。

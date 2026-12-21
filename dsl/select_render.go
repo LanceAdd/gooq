@@ -8,8 +8,6 @@ import (
 )
 
 // Render 渲染带括号的子查询。
-// spec == nil 时，标识符用双引号，占位符用 ?，共享锁用 FOR SHARE。
-// LIMIT 与 FOR UPDATE 保持现在的通用写法。调用方要得到方言错误，使用 ToSql。
 func (b *SelectBuilder) Render(rc *gooq.RenderContext) string {
 	sql := b.renderSelect(rc)
 	sql = "(" + sql + ")"
@@ -19,29 +17,25 @@ func (b *SelectBuilder) Render(rc *gooq.RenderContext) string {
 	return sql
 }
 
-func (b *SelectBuilder) dialect() gooq.Dialect {
-	if b.executor != nil {
-		return autoDialect(b.executor)
+func (b *SelectBuilder) dialectSpec() gooq.DialectSpec {
+	if b.executor == nil {
+		return nil
 	}
-	return gooq.DialectMySQL
+	return b.executor.Dialect()
 }
 
-// ToSql 用指定方言渲染 SQL，不传方言时默认 MySQL。
-func (b *SelectBuilder) ToSql(dialects ...gooq.Dialect) (string, []any, error) {
+// ToSql 用指定方言实现渲染 SQL，不修改构建器状态。
+func (b *SelectBuilder) ToSql(spec gooq.DialectSpec) (string, []any, error) {
 	if b.buildErr != nil {
 		return "", nil, b.buildErr
 	}
-	var dialect = gooq.DialectMySQL
-	if len(dialects) > 0 && dialects[0] != "" {
-		dialect = dialects[0]
-	}
-	if _, err := gooq.DialectSpecOf(dialect); err != nil {
+	rc := gooq.NewRenderContext(spec)
+	if err := rc.Err(); err != nil {
 		return "", nil, err
 	}
-	if err := b.ValidateDialect(dialect); err != nil {
+	if err := b.ValidateDialect(spec); err != nil {
 		return "", nil, err
 	}
-	rc := gooq.NewRenderContext(dialect)
 	seedTenant(rc, b.hasCtxTenant, b.ctxTenant)
 	sql := b.renderSelect(rc)
 	if err := rc.Err(); err != nil {
@@ -51,13 +45,9 @@ func (b *SelectBuilder) ToSql(dialects ...gooq.Dialect) (string, []any, error) {
 }
 
 // ValidateDialect 遍历各位置表达式触发节点方言校验（含嵌套子查询）。
-func (b *SelectBuilder) ValidateDialect(dialect gooq.Dialect) error {
+func (b *SelectBuilder) ValidateDialect(spec gooq.DialectSpec) error {
 	if b.groupExt != groupExtNone {
-		spec, err := gooq.DialectSpecOf(dialect)
-		if err != nil {
-			return err
-		}
-		if err = spec.SupportsGroup(groupExtKeyword(b.groupExt)); err != nil {
+		if err := spec.SupportsGroup(groupExtKeyword(b.groupExt)); err != nil {
 			return err
 		}
 	}
@@ -71,7 +61,7 @@ func (b *SelectBuilder) ValidateDialect(dialect gooq.Dialect) error {
 	exprs = append(exprs, b.having...)
 	exprs = append(exprs, b.orderBy...)
 	for _, e := range exprs {
-		if err := gooq.WalkExpression(e, dialect); err != nil {
+		if err := gooq.WalkExpression(e, spec); err != nil {
 			return err
 		}
 	}
@@ -249,17 +239,8 @@ func (b *SelectBuilder) renderSelect(rc *gooq.RenderContext) string {
 		sql.WriteString(" ORDER BY ")
 		sql.WriteString(strings.Join(orders, ", "))
 	}
-	if b.limit > 0 || b.offset > 0 {
-		if spec := rc.Spec(); spec != nil {
-			sql.WriteString(spec.RenderLimit(rc, b.limit, b.offset))
-		} else if b.limit > 0 {
-			sql.WriteString(fmt.Sprintf(" LIMIT %d", b.limit))
-			if b.offset > 0 {
-				sql.WriteString(fmt.Sprintf(" OFFSET %d", b.offset))
-			}
-		} else {
-			sql.WriteString(fmt.Sprintf(" OFFSET %d", b.offset))
-		}
+	if (b.limit > 0 || b.offset > 0) && rc.Spec() != nil {
+		sql.WriteString(rc.Spec().RenderLimit(rc, b.limit, b.offset))
 	}
 	b.writeLock(rc, &sql)
 	return sql.String()
@@ -279,16 +260,14 @@ func (b *SelectBuilder) writeLock(rc *gooq.RenderContext, sql *strings.Builder) 
 		return
 	}
 	spec := rc.Spec()
-	omit := spec != nil && spec.OmitLock()
+	if spec == nil {
+		return
+	}
 	if b.lockWait == 0 {
-		if omit {
+		if spec.OmitLock() {
 			return
 		}
 		sql.WriteString(" " + b.lockKeyword(rc))
-		return
-	}
-	if spec == nil {
-		rc.Fail(fmt.Errorf("gooq: %s requires a registered dialect", gooq.RowLockWaitSQL(b.lockWait)))
 		return
 	}
 	renderer, ok := spec.(rowLockWaitRenderer)

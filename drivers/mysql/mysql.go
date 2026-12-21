@@ -13,6 +13,7 @@ import (
 
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/db"
+	sqlmysql "github.com/lanceadd/gooq/dialect/mysql"
 )
 
 type mysqlDriver struct{}
@@ -25,7 +26,7 @@ func init() {
 
 func (mysqlDriver) Names() []string { return []string{"mysql"} }
 
-func (mysqlDriver) Dialect() gooq.Dialect { return gooq.DialectMySQL }
+func (mysqlDriver) Dialect() gooq.DialectSpec { return sqlmysql.Spec{} }
 
 func (mysqlDriver) SQLDriver() string { return "mysql" }
 
@@ -117,7 +118,7 @@ func (mysqlDriver) Columns(ctx context.Context, query db.Queryer, table string) 
 }
 
 func (mysqlDriver) SchemaSQL(name string) (string, error) {
-	quoted, err := db.QuoteIdent(gooq.DialectMySQL, name)
+	quoted, err := db.QuoteIdent(sqlmysql.Spec{}, name)
 	if err != nil {
 		return "", err
 	}

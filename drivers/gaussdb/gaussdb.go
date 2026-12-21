@@ -14,6 +14,7 @@ import (
 
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/db"
+	sqlgaussdb "github.com/lanceadd/gooq/dialect/gaussdb"
 )
 
 type gaussdbDriver struct{}
@@ -26,7 +27,7 @@ func init() {
 
 func (gaussdbDriver) Names() []string { return []string{"gaussdb"} }
 
-func (gaussdbDriver) Dialect() gooq.Dialect { return gooq.DialectGaussDB }
+func (gaussdbDriver) Dialect() gooq.DialectSpec { return sqlgaussdb.Spec{} }
 
 func (gaussdbDriver) SQLDriver() string { return "opengauss" }
 
@@ -169,7 +170,7 @@ func boolText(value string) bool {
 }
 
 func (gaussdbDriver) SchemaSQL(name string) (string, error) {
-	quoted, err := db.QuoteIdent(gooq.DialectGaussDB, name)
+	quoted, err := db.QuoteIdent(sqlgaussdb.Spec{}, name)
 	if err != nil {
 		return "", err
 	}

@@ -20,12 +20,9 @@ func (b *DMLBuilder) Exec(ctx context.Context) (sql.Result, error) {
 		return nil, err
 	}
 	defer restore()
-	dialect := b.dmlDialect()
-	if _, err = gooq.DialectSpecOf(dialect); err != nil {
-		return nil, err
-	}
+	spec := b.dialectSpec()
 	if (b.kind == dmlUpdate || b.kind == dmlDelete) && len(b.batchUpdateRows) > 0 {
-		sqls, argss, err := b.renderBatchDML(dialect)
+		sqls, argss, err := b.renderBatchDML(spec)
 		if err != nil {
 			return nil, err
 		}
@@ -52,10 +49,10 @@ func (b *DMLBuilder) Exec(ctx context.Context) (sql.Result, error) {
 	if b.kind == dmlInsert && len(b.insertRows) > 0 {
 		chunks := splitInsertChunks(b.insertRows, b.batch)
 		if len(chunks) > 1 {
-			return b.execInsertChunkList(ctx, dialect, chunks)
+			return b.execInsertChunkList(ctx, spec, chunks)
 		}
 	}
-	sqlStr, args, err := b.ToSql(dialect)
+	sqlStr, args, err := b.ToSql(spec)
 	if err != nil {
 		return nil, err
 	}
@@ -109,18 +106,18 @@ func (b *DMLBuilder) readReturning(ctx context.Context, run func(string, []any) 
 	if len(b.returning) != 1 {
 		return fmt.Errorf("gooq: query must select exactly one column")
 	}
-	sqlStr, args, err := b.ToSql(b.dmlDialect())
+	sqlStr, args, err := b.ToSql(b.dialectSpec())
 	if err != nil {
 		return err
 	}
 	return run(sqlStr, args)
 }
 
-func (b *DMLBuilder) dmlDialect() gooq.Dialect {
-	if b.executor != nil {
-		return autoDialect(b.executor)
+func (b *DMLBuilder) dialectSpec() gooq.DialectSpec {
+	if b.executor == nil {
+		return nil
 	}
-	return gooq.DialectMySQL
+	return b.executor.Dialect()
 }
 
 // groupInsertRows 按列集合分组：同组内每行列集一致（可直接渲染，无 NULL 补位）；
@@ -171,7 +168,7 @@ func splitInsertChunks(rows [][]columnValue, batch int) [][][]columnValue {
 	return chunks
 }
 
-func (b *DMLBuilder) execInsertChunkList(ctx context.Context, dialect gooq.Dialect, chunks [][][]columnValue) (sql.Result, error) {
+func (b *DMLBuilder) execInsertChunkList(ctx context.Context, spec gooq.DialectSpec, chunks [][][]columnValue) (sql.Result, error) {
 	var (
 		total      int64
 		lastResult sql.Result
@@ -179,7 +176,7 @@ func (b *DMLBuilder) execInsertChunkList(ctx context.Context, dialect gooq.Diale
 	for _, rows := range chunks {
 		chunk := *b
 		chunk.insertRows = rows
-		sqlStr, args, err := chunk.ToSql(dialect)
+		sqlStr, args, err := chunk.ToSql(spec)
 		if err != nil {
 			return nil, err
 		}

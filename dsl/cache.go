@@ -137,15 +137,15 @@ func (b *SelectBuilder) cacheKey(kind, sql string, args []any) (string, error) {
 // compositeCacheKey 是 PageCache 的 key。kind 区分数据 field 的形状：rows 是 db.Result，column 是列切片。
 // 总数 SQL 与当前页 SQL 连同参数一起哈希，count 与 rows 存在这一把 key 的两个 field 里。
 // 选择列、条件、排序或页码不同则 key 不同。
-func (b *SelectBuilder) compositeCacheKey(dialect gooq.Dialect, kind string) (string, error) {
+func (b *SelectBuilder) compositeCacheKey(spec gooq.DialectSpec, kind string) (string, error) {
 	if b.pageCacheOpt != nil && b.pageCacheOpt.Name != "" {
 		return b.pageCacheOpt.Name, nil
 	}
-	countSQL, countArgs, err := b.countSQL(dialect)
+	countSQL, countArgs, err := b.countSQL(spec)
 	if err != nil {
 		return "", err
 	}
-	rowsSQL, rowsArgs, err := b.ToSql(dialect)
+	rowsSQL, rowsArgs, err := b.ToSql(spec)
 	if err != nil {
 		return "", err
 	}

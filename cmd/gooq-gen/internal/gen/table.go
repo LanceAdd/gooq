@@ -15,6 +15,7 @@ import (
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/cmd/gooq-gen/internal/mlog"
 	"github.com/lanceadd/gooq/db"
+	"github.com/lanceadd/gooq/dialect/pgsql"
 )
 
 //go:embed template/*
@@ -258,7 +259,7 @@ func localTypeRef(gooqRef string, localType gooq.LocalType) string {
 
 // currentSchema 返回带 schema 渲染用的默认 schema（仅 PG）。
 func currentSchema(ctx context.Context, database *db.DB) string {
-	if database.Dialect() != gooq.DialectPgsql {
+	if database.Dialect().Name() != pgsql.Dialect {
 		return ""
 	}
 	value, err := database.GetValue(ctx, "SELECT current_schema()")

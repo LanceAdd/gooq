@@ -10,15 +10,11 @@ import (
 // CreateTableLike 创建 target，结构复制自 template。语句带 IF NOT EXISTS，重复调用安全。
 // 方言必须实现 gooq.TableLikeRenderer；未实现时返回错误，不降级。
 func (d *DB) CreateTableLike(ctx context.Context, template, target string) error {
-	spec, err := gooq.DialectSpecOf(d.dialect)
-	if err != nil {
-		return err
-	}
-	renderer, ok := spec.(gooq.TableLikeRenderer)
+	renderer, ok := d.spec.(gooq.TableLikeRenderer)
 	if !ok {
-		return fmt.Errorf("gooq: dialect %q does not support CREATE TABLE LIKE", d.dialect)
+		return fmt.Errorf("gooq: dialect %q does not support CREATE TABLE LIKE", d.spec.Name())
 	}
-	rc := gooq.NewRenderContext(d.dialect)
+	rc := gooq.NewRenderContext(d.spec)
 	statement, err := renderer.RenderCreateTableLike(rc, template, target)
 	if err != nil {
 		return err

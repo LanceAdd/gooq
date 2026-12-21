@@ -5,9 +5,9 @@ type SubExpressioner interface {
 	SubExpressions() []Expression
 }
 
-// DialectValidator 由需要做方言能力校验的节点实现（子查询构建器、方言受限函数等）。
+// DialectValidator 由需要做方言能力校验的节点实现（子查询构建器等）。
 type DialectValidator interface {
-	ValidateDialect(d Dialect) error
+	ValidateDialect(spec DialectSpec) error
 }
 
 // columnRef 是表达式树里的一列。Field[T] 实现它，但不是 SubExpressioner。
@@ -18,18 +18,18 @@ type columnRef interface {
 }
 
 // WalkExpression 深度优先遍历表达式树：先触发节点自身的方言校验，再递归子表达式。
-func WalkExpression(e Expression, dialect Dialect) error {
+func WalkExpression(e Expression, spec DialectSpec) error {
 	if e == nil {
 		return nil
 	}
 	if v, ok := e.(DialectValidator); ok {
-		if err := v.ValidateDialect(dialect); err != nil {
+		if err := v.ValidateDialect(spec); err != nil {
 			return err
 		}
 	}
 	if s, ok := e.(SubExpressioner); ok {
 		for _, sub := range s.SubExpressions() {
-			if err := WalkExpression(sub, dialect); err != nil {
+			if err := WalkExpression(sub, spec); err != nil {
 				return err
 			}
 		}

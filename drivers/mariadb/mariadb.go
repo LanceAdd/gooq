@@ -14,6 +14,7 @@ import (
 
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/db"
+	sqlmariadb "github.com/lanceadd/gooq/dialect/mariadb"
 )
 
 type mariadbDriver struct{}
@@ -26,7 +27,7 @@ func init() {
 
 func (mariadbDriver) Names() []string { return []string{"mariadb"} }
 
-func (mariadbDriver) Dialect() gooq.Dialect { return gooq.DialectMariaDB }
+func (mariadbDriver) Dialect() gooq.DialectSpec { return sqlmariadb.Spec{} }
 
 func (mariadbDriver) SQLDriver() string { return "mysql" }
 
@@ -154,7 +155,7 @@ ORDER BY c.ORDINAL_POSITION`, table)
 }
 
 func (mariadbDriver) SchemaSQL(name string) (string, error) {
-	quoted, err := db.QuoteIdent(gooq.DialectMariaDB, name)
+	quoted, err := db.QuoteIdent(sqlmariadb.Spec{}, name)
 	if err != nil {
 		return "", err
 	}

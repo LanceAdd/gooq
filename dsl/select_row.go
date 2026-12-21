@@ -9,7 +9,7 @@ import (
 
 // rowWithCache 单行缓存：db.Record 空结果不缓存（与 count=0 空结果策略一致）。
 func (b *SelectBuilder) rowWithCache(
-	ctx context.Context, adapter CacheAdapter, dialect gooq.Dialect, sql string, args []any,
+	ctx context.Context, adapter CacheAdapter, sql string, args []any,
 ) (db.Record, error) {
 	if executorInTx(b.executor) {
 		record, err := b.executor.GetOne(ctx, sql, args...)
@@ -55,8 +55,8 @@ func (b *SelectBuilder) Row(ctx context.Context) (db.Record, error) {
 		return nil, err
 	}
 	defer restore()
-	dialect := b.dialect()
-	sql, args, err := b.oneRowSQL(dialect)
+	spec := b.dialectSpec()
+	sql, args, err := b.oneRowSQL(spec)
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +65,7 @@ func (b *SelectBuilder) Row(ctx context.Context) (db.Record, error) {
 	}
 	if b.cacheOption != nil {
 		if adapter := GetCacheAdapter(); adapter != nil {
-			return b.rowWithCache(ctx, adapter, dialect, sql, args)
+			return b.rowWithCache(ctx, adapter, sql, args)
 		}
 	}
 	record, err := b.executor.GetOne(ctx, sql, args...)
@@ -80,10 +80,10 @@ func (b *SelectBuilder) Row(ctx context.Context) (db.Record, error) {
 
 // rowsWithCache 多行缓存：空结果不缓存。
 func (b *SelectBuilder) rowsWithCache(
-	ctx context.Context, adapter CacheAdapter, dialect gooq.Dialect, sql string, args []any,
+	ctx context.Context, adapter CacheAdapter, spec gooq.DialectSpec, sql string, args []any,
 ) (db.Result, error) {
 	if executorInTx(b.executor) {
-		return b.rowsValue(ctx, dialect)
+		return b.rowsValue(ctx, spec)
 	}
 	key, err := b.cacheKey("rows", sql, args)
 	if err != nil {
@@ -97,7 +97,7 @@ func (b *SelectBuilder) rowsWithCache(
 		}
 		return rows, nil
 	}
-	rows, err := b.rowsValue(ctx, dialect)
+	rows, err := b.rowsValue(ctx, spec)
 	if err != nil {
 		return nil, err
 	}
@@ -116,8 +116,8 @@ func (b *SelectBuilder) Rows(ctx context.Context) (db.Result, error) {
 		return nil, err
 	}
 	defer restore()
-	dialect := b.dialect()
-	sql, args, err := b.ToSql(dialect)
+	spec := b.dialectSpec()
+	sql, args, err := b.ToSql(spec)
 	if err != nil {
 		return nil, err
 	}
@@ -126,15 +126,15 @@ func (b *SelectBuilder) Rows(ctx context.Context) (db.Result, error) {
 	}
 	if b.cacheOption != nil {
 		if adapter := GetCacheAdapter(); adapter != nil {
-			return b.rowsWithCache(ctx, adapter, dialect, sql, args)
+			return b.rowsWithCache(ctx, adapter, spec, sql, args)
 		}
 	}
-	return b.rowsValue(ctx, dialect)
+	return b.rowsValue(ctx, spec)
 }
 
 // rowsValue 执行当前查询并返回全部行（Rows/RowsAndCount 共用）。
-func (b *SelectBuilder) rowsValue(ctx context.Context, dialect gooq.Dialect) (db.Result, error) {
-	sql, args, err := b.ToSql(dialect)
+func (b *SelectBuilder) rowsValue(ctx context.Context, spec gooq.DialectSpec) (db.Result, error) {
+	sql, args, err := b.ToSql(spec)
 	if err != nil {
 		return nil, err
 	}

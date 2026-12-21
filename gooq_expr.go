@@ -169,6 +169,10 @@ func (e *stringLiteralExpr) Render(rc *RenderContext) string {
 	return quoteLiteralStandard(e.value)
 }
 
+func quoteLiteralStandard(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
+}
+
 // excludedExpr 表示本次插入行里的一列。文本由 DialectSpec.RenderExcluded 决定。
 type excludedExpr struct {
 	column string

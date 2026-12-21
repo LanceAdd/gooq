@@ -97,10 +97,8 @@ func (d *DB) logSQL(ctx context.Context, query string, args []any, cost time.Dur
 
 func (d *DB) logSQLText(query string, args []any) string {
 	if d.sqlFormat != nil && SQLFormat(d.sqlFormat.Val()) == SQLFormatInline {
-		if spec := gooq.LookupDialect(d.dialect); spec != nil {
-			if text, ok := formatInlineSQL(query, args, spec); ok {
-				return text
-			}
+		if text, ok := formatInlineSQL(query, args, d.spec); ok {
+			return text
 		}
 	}
 	return formatSQL(query, args)

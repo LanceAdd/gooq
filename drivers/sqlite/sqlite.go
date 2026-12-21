@@ -12,6 +12,7 @@ import (
 
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/db"
+	sqlsqlite "github.com/lanceadd/gooq/dialect/sqlite"
 )
 
 type sqliteDriver struct{}
@@ -24,7 +25,7 @@ func init() {
 
 func (sqliteDriver) Names() []string { return []string{"sqlite"} }
 
-func (sqliteDriver) Dialect() gooq.Dialect { return gooq.DialectSQLite }
+func (sqliteDriver) Dialect() gooq.DialectSpec { return sqlsqlite.Spec{} }
 
 func (sqliteDriver) SQLDriver() string { return "sqlite" }
 
