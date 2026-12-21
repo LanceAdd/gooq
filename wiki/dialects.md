@@ -9,12 +9,12 @@
 | sqlite | `?` | `"` | LIMIT |
 | dm | `?` | `"` (uppercase) | LIMIT |
 
-Each database has its own package under `dialect/` (for example `dialect/mysql`, package `mysql`). Pass its `Spec` value to `ToSql` (`ToSql(mysql.Spec{})`) or to a driver; there is no global dialect registry. Every dialect package exports the `Dialect` name constant, its `Spec`, and the functions its database supports, named after the database's own functions. Dialect packages are independent and do not import each other.
+Each database has its own package under `dialect/` (for example `dialect/mysql`, package `mysql`). Pass its `Spec` value to `ToSql` (`ToSql(mysql.Spec{})`) or to a driver; there is no global dialect registry. Every dialect package exports the `Dialect` name constant, its `Spec`, and its database's functions, named after the database's own functions where one exists. Dialect packages are independent and do not import each other.
 
 ## Custom dialects
 
 - A custom dialect implements `DialectSpec` and passes the spec value to `ToSql` (or returns it from a custom `db.Driver`). A nil or unnamed spec fails with `dialect is required`.
-- `DialectSpec` covers statement shape: pagination, row locks, upsert, delete, multi-table `UPDATE` (`RenderUpdate`), and existence queries (`RenderExists`). Function SQL such as `DATE_FORMAT`, `TO_CHAR`, `STRFTIME`, `GROUP_CONCAT`, `STRING_AGG`, `LISTAGG`, `IFNULL`, `NVL`, `DATE_ADD`, and `ROUND` is exported by each dialect package as ordinary functions named after the database's own functions, not on `DialectSpec`. SQLite upsert uses `ON CONFLICT`.
+- `DialectSpec` covers statement shape: pagination, row locks, upsert, delete, multi-table `UPDATE` (`RenderUpdate`), and existence queries (`RenderExists`). Function SQL is exported by each dialect package as ordinary functions, not on `DialectSpec`: native functions keep the database's own names (for example `DATE_FORMAT`, `TO_CHAR`, `STRFTIME`, `GROUP_CONCAT`, `STRING_AGG`, `LISTAGG`, `IFNULL`, `NVL`, `ROUND`), and date arithmetic helpers without a native counterpart render dialect-specific SQL. SQLite upsert uses `ON CONFLICT`.
 - `ShareLock` returns the shared row lock clause, or an empty string when the dialect does not support it. `LockInShareMode` fails on a dialect that returns an empty clause unless `OmitLock` is true (SQLite ignores locks this way).
 - Optional capabilities are interfaces in package `gooq`; implement the methods a dialect supports:
   - `gooq.UpdateJoinsBeforeSet`: `UPDATE` writes `JOIN` before `SET`. The caller orders positional arguments as JOIN, SET, WHERE; numbered-placeholder dialects need not implement it.

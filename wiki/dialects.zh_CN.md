@@ -9,12 +9,12 @@
 | sqlite | `?` | `"` | LIMIT |
 | dm | `?` | `"`（大写） | LIMIT |
 
-每个数据库在 `dialect/` 下有独立包（如 `dialect/mysql`，包名 `mysql`）。把它的 `Spec` 值传给 `ToSql`（`ToSql(mysql.Spec{})`）或驱动，没有全局方言注册表。每个方言包导出 `Dialect` 名字常量、`Spec` 和本库支持的函数，函数名与本库自身函数一致。各方言包互相独立，不导入其他方言包。
+每个数据库在 `dialect/` 下有独立包（如 `dialect/mysql`，包名 `mysql`）。把它的 `Spec` 值传给 `ToSql`（`ToSql(mysql.Spec{})`）或驱动，没有全局方言注册表。每个方言包导出 `Dialect` 名字常量、`Spec` 和本库函数，有原生同名函数的按本库函数命名。各方言包互相独立，不导入其他方言包。
 
 ## 自定义方言
 
 - 自定义方言实现 `DialectSpec`，把实现值传给 `ToSql`（或从自定义 `db.Driver` 返回）。nil 或没有名字的方言实现报 `dialect is required`。
-- `DialectSpec` 只约束语句形状：分页、行锁、upsert、删除、多表 `UPDATE`（`RenderUpdate`）、存在性查询（`RenderExists`）。`DATE_FORMAT`、`TO_CHAR`、`STRFTIME`、`GROUP_CONCAT`、`STRING_AGG`、`LISTAGG`、`IFNULL`、`NVL`、`DATE_ADD`、`ROUND` 等函数由各方言包作为普通函数导出，名字与各库自身函数一致，不在 `DialectSpec` 里。SQLite 的 upsert 使用 `ON CONFLICT`。
+- `DialectSpec` 只约束语句形状：分页、行锁、upsert、删除、多表 `UPDATE`（`RenderUpdate`）、存在性查询（`RenderExists`）。函数由各方言包作为普通函数导出，不在 `DialectSpec` 里：原生函数保留本库函数名（如 `DATE_FORMAT`、`TO_CHAR`、`STRFTIME`、`GROUP_CONCAT`、`STRING_AGG`、`LISTAGG`、`IFNULL`、`NVL`、`ROUND`），没有原生函数的日期加减 helper 按方言渲染 SQL。SQLite 的 upsert 使用 `ON CONFLICT`。
 - `ShareLock` 返回共享行锁子句，不支持时返回空字符串。返回空字符串且 `OmitLock` 不为 true 时，`LockInShareMode` 报错（SQLite 用 `OmitLock` 忽略行锁）。
 - 可选能力是 `gooq` 包里的接口，方言按需要实现：
   - `gooq.UpdateJoinsBeforeSet`：`UPDATE` 把 `JOIN` 写在 `SET` 前面。调用方据此把位置参数排成 JOIN、SET、WHERE；编号占位符的方言不要实现。

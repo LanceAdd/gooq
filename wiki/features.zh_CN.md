@@ -9,7 +9,7 @@
 - 分组与排序：`ROLLUP` / `CUBE` / `GROUPING SETS`、`HAVING`、`DISTINCT`、按表达式排序、`LIMIT` / `OFFSET` / `Page`。
 - 行锁：`FOR UPDATE`、共享锁、`SKIP LOCKED`、`NOWAIT`（方言支持时）。
 - 表达式：算术、`CASE`、`CAST`、带参数的 `Raw`、自定义 `Expression` 节点。
-- 函数（`dialect/<db>`）：字符串、数学、日期、聚合、窗口、`FILTER`、`GROUP_CONCAT`、日期格式化。每个数据库包只导出本库支持的函数，名字与数据库自身函数一致（如 `mysql.Count`、`mysql.DateFormat`、`pgsql.ToChar`、`pgsql.StringAgg`、`dm.ListAgg`、`sqlite.Strftime`）。
+- 函数（`dialect/<db>`）：字符串、数学、日期、聚合、窗口、`FILTER`、`GROUP_CONCAT`、日期格式化。每个方言包为本库导出函数，有原生同名函数的按本库函数命名（如 `mysql.Count`、`mysql.DateFormat`、`pgsql.ToChar`、`pgsql.StringAgg`、`dm.ListAgg`、`sqlite.Strftime`）；没有原生函数的日期加减 helper（`DateAdd`、`DateDiff`）按方言渲染 SQL。
 
 **DML**
 - INSERT：位置值、生成记录、分批提交、`INSERT ... SELECT`。
