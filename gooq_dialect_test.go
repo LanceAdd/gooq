@@ -27,46 +27,36 @@ func (bracketDialect) Placeholder(int) string { return "?" }
 
 func (bracketDialect) CastType(gooq.LocalType) string { return "TEXT" }
 
-func (bracketDialect) ShareLock() string { return "" }
-
-func (bracketDialect) Returning() string { return "" }
-
-func (bracketDialect) RenderLimit(*gooq.RenderContext, int, int) string { return "" }
-
-func (bracketDialect) InsertKeyword(doNothing bool) string {
-	if doNothing {
-		return "INSERT IGNORE"
-	}
-	return "INSERT"
-}
-
-func (bracketDialect) RenderUpsert(*gooq.RenderContext, gooq.UpsertClause) (string, error) {
-	return "", nil
-}
+func (bracketDialect) QuoteLiteral(s string) string { return "'" + s + "'" }
 
 func (bracketDialect) RenderExcluded(rc *gooq.RenderContext, column string) string {
 	return "VALUES(" + rc.Quote(column) + ")"
 }
 
-func (bracketDialect) RenderDelete(*gooq.RenderContext, string, []gooq.JoinRender, string) (string, error) {
-	return "", nil
+func (bracketDialect) RenderSelect(*gooq.RenderContext, gooq.SelectStatement) (string, error) {
+	return "SELECT", nil
 }
 
-func (bracketDialect) RenderExists(_ *gooq.RenderContext, subSQL string) string {
-	return "SELECT EXISTS (" + subSQL + ")"
+func (bracketDialect) RenderInsert(_ *gooq.RenderContext, stmt gooq.InsertStatement) (string, error) {
+	if stmt.Upsert != nil && stmt.Upsert.DoNothing {
+		return "INSERT IGNORE", nil
+	}
+	return "INSERT", nil
 }
 
-func (bracketDialect) RenderUpdate(*gooq.RenderContext, string, string, string, []gooq.JoinRender) (string, error) {
-	return "", nil
+func (bracketDialect) RenderUpdate(*gooq.RenderContext, gooq.UpdateStatement) (string, error) {
+	return "UPDATE", nil
 }
 
-func (bracketDialect) SupportsGroup(string) error { return nil }
+func (bracketDialect) RenderDelete(*gooq.RenderContext, gooq.DeleteStatement) (string, error) {
+	return "DELETE", nil
+}
 
-func (bracketDialect) RollupWith() bool { return false }
+func (bracketDialect) RenderExists(*gooq.RenderContext, gooq.SelectStatement) (string, error) {
+	return "EXISTS", nil
+}
 
-func (bracketDialect) OmitLock() bool { return false }
-
-func (bracketDialect) QuoteLiteral(s string) string { return "'" + s + "'" }
+var dialectTestTable = gooq.NewTableBase(&gooq.TableMeta{TableName: "t"})
 
 func TestDialectSpec_BuiltinAndCustom(t *testing.T) {
 	gtest.C(t, func(t *gtest.T) {
@@ -75,21 +65,38 @@ func TestDialectSpec_BuiltinAndCustom(t *testing.T) {
 		t.Assert(mysqlSpec.Placeholder(1), "?")
 
 		rc := gooq.NewRenderContext(sqlite.Spec{})
-		sqlText, err := sqlite.Spec{}.RenderUpsert(rc, gooq.UpsertClause{
-			ConflictCols: []string{"id"},
-			Updates:      map[string]any{"name": "x"},
+		sqlText, err := sqlite.Spec{}.RenderInsert(rc, gooq.InsertStatement{
+			Table:   dialectTestTable,
+			Columns: []string{"id", "name"},
+			Rows:    [][]gooq.Value{{{Value: 1}, {Value: "x"}}},
+			Upsert: &gooq.UpsertClause{
+				ConflictCols: []string{"id"},
+				Updates:      []gooq.Assignment{{Column: "name", Value: "x"}},
+			},
 		})
 		t.AssertNil(err)
 		t.Assert(strings.Contains(sqlText, "ON CONFLICT"), true)
 		t.Assert(strings.Contains(sqlText, "ON DUPLICATE KEY"), false)
 
-		t.Assert(mysqlSpec.RenderExists(nil, "SELECT 1"), "SELECT EXISTS (SELECT 1)")
-		t.Assert(dm.Spec{}.RenderExists(nil, "SELECT 1"), "SELECT COUNT(*) FROM (SELECT 1) WHERE ROWNUM = 1")
+		existsStmt := gooq.SelectStatement{
+			Fields: []gooq.Expression{gooq.Raw("1")},
+			From:   dialectTestTable,
+		}
+		existsSQL, err := mysqlSpec.RenderExists(gooq.NewRenderContext(mysqlSpec), existsStmt)
+		t.AssertNil(err)
+		t.Assert(existsSQL, "SELECT EXISTS (SELECT 1 FROM `t`)")
+		existsSQL, err = dm.Spec{}.RenderExists(gooq.NewRenderContext(dm.Spec{}), existsStmt)
+		t.AssertNil(err)
+		t.Assert(existsSQL, `SELECT COUNT(*) FROM (SELECT 1 FROM "T") WHERE ROWNUM = 1`)
 
 		var bracket gooq.DialectSpec = bracketDialect{}
 		t.Assert(bracket.Name(), gooq.Dialect("bracket"))
 		t.Assert(bracket.Quote("user"), "[user]")
-		t.Assert(bracket.InsertKeyword(true), "INSERT IGNORE")
+		insertSQL, err := bracket.RenderInsert(gooq.NewRenderContext(bracket), gooq.InsertStatement{
+			Upsert: &gooq.UpsertClause{DoNothing: true},
+		})
+		t.AssertNil(err)
+		t.Assert(insertSQL, "INSERT IGNORE")
 	})
 }
 

@@ -54,28 +54,9 @@ func (Spec) CastType(localType gooq.LocalType) string {
 	return sqlgen.CastType(castTypes, localType)
 }
 
-// ShareLock 返回 FOR SHARE。达梦原生语法只有 FOR UPDATE，共享锁可能被服务器拒绝。
-func (Spec) ShareLock() string { return "FOR SHARE" }
-
-func (Spec) RenderExists(_ *gooq.RenderContext, subSQL string) string {
-	return "SELECT COUNT(*) FROM (" + subSQL + ") WHERE ROWNUM = 1"
-}
-
-func (Spec) Returning() string { return "" }
-
-func (Spec) RenderLimit(rc *gooq.RenderContext, limit, offset int) string {
-	if limit <= 0 && offset > 0 {
-		return fmt.Sprintf(" OFFSET %d ROWS", offset)
-	}
-	return sqlgen.RenderLimitOffset(rc, limit, offset)
-}
-
-// 冲突动作由 MERGE 整句表达。
-func (Spec) InsertKeyword(bool) string { return "INSERT" }
-
-// RenderUpsert 不生成后缀。达梦的冲突动作用 RenderInsert 写成 MERGE。
-func (Spec) RenderUpsert(*gooq.RenderContext, gooq.UpsertClause) (string, error) {
-	return "", fmt.Errorf("gooq: dialect %s renders upsert as MERGE", Dialect)
+// RenderExcluded 渲染 MERGE 源表里的本次插入列。
+func (Spec) RenderExcluded(rc *gooq.RenderContext, column string) string {
+	return "T2." + rc.Quote(column)
 }
 
 // UpsertConflictTarget 为 true：MERGE 的 ON 使用调用方给出的冲突列。
@@ -85,14 +66,109 @@ func (Spec) UpsertConflictTarget() bool { return true }
 // 嵌套事务提交时保留保存点，由外层事务结束或同名保存点覆盖。
 func (Spec) ReleaseSavepoint() bool { return false }
 
-// RenderExcluded 渲染 MERGE 源表里的本次插入列。
-func (Spec) RenderExcluded(rc *gooq.RenderContext, column string) string {
-	return "T2." + rc.Quote(column)
+func (Spec) RenderSelect(rc *gooq.RenderContext, stmt gooq.SelectStatement) (string, error) {
+	var sql strings.Builder
+	sql.WriteString(sqlgen.RenderCTEs(rc, stmt.CTEs, stmt.Recursive))
+	sql.WriteString("SELECT ")
+	if stmt.Distinct {
+		sql.WriteString("DISTINCT ")
+	}
+	if len(stmt.Fields) == 0 {
+		sql.WriteString("*")
+	} else {
+		sql.WriteString(sqlgen.RenderList(rc, stmt.Fields))
+	}
+	sql.WriteString(" FROM ")
+	sql.WriteString(rc.RenderTable(stmt.From))
+	for _, join := range stmt.Joins {
+		sql.WriteString(" ")
+		sql.WriteString(join.Kind.Keyword())
+		sql.WriteString(" ")
+		sql.WriteString(rc.RenderTable(join.Table))
+		if on := sqlgen.RenderAndList(rc, join.On); on != "" {
+			sql.WriteString(" ON ")
+			sql.WriteString(on)
+		}
+	}
+	if where := sqlgen.RenderAndList(rc, stmt.Where); where != "" {
+		sql.WriteString(" WHERE ")
+		sql.WriteString(where)
+	}
+	if len(stmt.GroupBy) > 0 || stmt.GroupExt != "" {
+		parts := make([]string, 0, len(stmt.GroupBy)+1)
+		for _, group := range stmt.GroupBy {
+			parts = append(parts, rc.Render(group))
+		}
+		if stmt.GroupExt != "" {
+			parts = append(parts, sqlgen.RenderGroupExtInline(rc, stmt.GroupExt, stmt.GroupExtSets))
+		}
+		sql.WriteString(" GROUP BY ")
+		sql.WriteString(strings.Join(parts, ", "))
+	}
+	if having := sqlgen.RenderAndList(rc, stmt.Having); having != "" {
+		sql.WriteString(" HAVING ")
+		sql.WriteString(having)
+	}
+	for _, setOp := range stmt.SetOps {
+		sql.WriteString(" ")
+		sql.WriteString(string(setOp.Op))
+		sql.WriteString(" ")
+		sql.WriteString(rc.RenderQuery(setOp.Query))
+	}
+	if len(stmt.OrderBy) > 0 {
+		sql.WriteString(" ORDER BY ")
+		sql.WriteString(sqlgen.RenderExprList(rc, stmt.OrderBy))
+	}
+	if stmt.Limit > 0 || stmt.Offset > 0 {
+		if stmt.Limit <= 0 && stmt.Offset > 0 {
+			fmt.Fprintf(&sql, " OFFSET %d ROWS", stmt.Offset)
+		} else {
+			sql.WriteString(sqlgen.RenderLimitOffset(stmt.Limit, stmt.Offset))
+		}
+	}
+	lock, err := sqlgen.RenderLock(rc, stmt.Lock, sqlgen.LockSyntax{
+		ForUpdate: "FOR UPDATE",
+		Share:     "FOR SHARE",
+	})
+	if err != nil {
+		return "", err
+	}
+	if lock != "" {
+		sql.WriteString(" ")
+		sql.WriteString(lock)
+	}
+	return sql.String(), nil
 }
 
 func (Spec) RenderInsert(rc *gooq.RenderContext, stmt gooq.InsertStatement) (string, error) {
+	var sql strings.Builder
+	if stmt.Query != nil {
+		sql.WriteString("INSERT INTO ")
+		sql.WriteString(rc.RenderTable(stmt.Table))
+		sql.WriteString(" (")
+		sql.WriteString(sqlgen.QuoteColumns(rc, stmt.Columns))
+		sql.WriteString(") ")
+		sql.WriteString(rc.RenderQuery(stmt.Query))
+		returning, err := sqlgen.RenderReturning(rc, "", stmt.Returning)
+		if err != nil {
+			return "", err
+		}
+		sql.WriteString(returning)
+		return sql.String(), nil
+	}
 	if stmt.Upsert == nil {
-		return "", fmt.Errorf("gooq: dialect %s MERGE is missing an upsert clause", Dialect)
+		sql.WriteString("INSERT INTO ")
+		sql.WriteString(rc.RenderTable(stmt.Table))
+		sql.WriteString(" (")
+		sql.WriteString(sqlgen.QuoteColumns(rc, stmt.Columns))
+		sql.WriteString(") VALUES ")
+		sql.WriteString(sqlgen.RenderInsertRows(rc, stmt.Rows))
+		returning, err := sqlgen.RenderReturning(rc, "", stmt.Returning)
+		if err != nil {
+			return "", err
+		}
+		sql.WriteString(returning)
+		return sql.String(), nil
 	}
 	if len(stmt.Upsert.ConflictCols) == 0 {
 		return "", fmt.Errorf("gooq: dialect %s requires a conflict target for MERGE", Dialect)
@@ -108,11 +184,12 @@ func (Spec) RenderInsert(rc *gooq.RenderContext, stmt gooq.InsertStatement) (str
 	for i, row := range stmt.Rows {
 		parts := make([]string, len(stmt.Columns))
 		for j := range stmt.Columns {
+			cell := sqlgen.RenderValue(rc, row[j])
 			if i == 0 {
-				parts[j] = row[j] + " AS " + quotedCols[j]
+				parts[j] = cell + " AS " + quotedCols[j]
 				continue
 			}
-			parts[j] = row[j]
+			parts[j] = cell
 		}
 		selects[i] = "SELECT " + strings.Join(parts, ", ") + " FROM DUAL"
 	}
@@ -129,35 +206,34 @@ func (Spec) RenderInsert(rc *gooq.RenderContext, stmt gooq.InsertStatement) (str
 	for i, quoted := range quotedCols {
 		values[i] = "T2." + quoted
 	}
-	sqlStr := fmt.Sprintf(
-		"MERGE INTO %s T1 USING (%s) T2 ON (%s) WHEN NOT MATCHED THEN INSERT(%s) VALUES (%s)",
-		stmt.Table,
-		strings.Join(selects, " UNION ALL "),
-		strings.Join(ons, " AND "),
-		strings.Join(quotedCols, ", "),
-		strings.Join(values, ", "),
-	)
-	if stmt.Upsert.DoNothing {
-		return sqlStr, nil
+	sql.WriteString("MERGE INTO ")
+	sql.WriteString(rc.RenderTable(stmt.Table))
+	sql.WriteString(" T1 USING (")
+	sql.WriteString(strings.Join(selects, " UNION ALL "))
+	sql.WriteString(") T2 ON (")
+	sql.WriteString(strings.Join(ons, " AND "))
+	sql.WriteString(") WHEN NOT MATCHED THEN INSERT(")
+	sql.WriteString(strings.Join(quotedCols, ", "))
+	sql.WriteString(") VALUES (")
+	sql.WriteString(strings.Join(values, ", "))
+	sql.WriteString(")")
+	if !stmt.Upsert.DoNothing {
+		if len(stmt.Upsert.Updates) == 0 {
+			return "", fmt.Errorf("gooq: dialect %s MERGE update is empty", Dialect)
+		}
+		sets := make([]string, len(stmt.Upsert.Updates))
+		for i, update := range stmt.Upsert.Updates {
+			sets[i] = "T1." + rc.Quote(update.Column) + " = " + sqlgen.RenderValue(rc, gooq.Value{Value: update.Value, Null: update.Null})
+		}
+		sql.WriteString(" WHEN MATCHED THEN UPDATE SET ")
+		sql.WriteString(strings.Join(sets, ", "))
 	}
-	if len(stmt.Upsert.Updates) == 0 {
-		return "", fmt.Errorf("gooq: dialect %s MERGE update is empty", Dialect)
-	}
-	sets, err := renderUpdateSets(rc, stmt.Upsert.Updates)
+	returning, err := sqlgen.RenderReturning(rc, "", stmt.Returning)
 	if err != nil {
 		return "", err
 	}
-	return sqlStr + " WHEN MATCHED THEN UPDATE SET " + sets, nil
-}
-
-func renderUpdateSets(rc *gooq.RenderContext, updates map[string]any) (string, error) {
-	cols := sqlgen.SortedMapKeys(updates)
-	sets := make([]string, 0, len(cols))
-	for _, col := range cols {
-		quoted := rc.Quote(col)
-		sets = append(sets, "T1."+quoted+" = "+sqlgen.RenderUpsertValue(rc, updates[col]))
-	}
-	return strings.Join(sets, ", "), nil
+	sql.WriteString(returning)
+	return sql.String(), nil
 }
 
 func matchColumn(columns []string, name string) (string, bool) {
@@ -169,24 +245,70 @@ func matchColumn(columns []string, name string) (string, bool) {
 	return "", false
 }
 
-func (Spec) RenderDelete(_ *gooq.RenderContext, target string, joins []gooq.JoinRender, where string) (string, error) {
-	if len(joins) > 0 {
+func (Spec) RenderUpdate(rc *gooq.RenderContext, stmt gooq.UpdateStatement) (string, error) {
+	if sqlgen.JoinsHaveOuter(stmt.Joins) {
+		return "", fmt.Errorf("gooq: UPDATE with an outer join is not supported by dialect %s", Dialect)
+	}
+	var sql strings.Builder
+	sql.WriteString("UPDATE ")
+	sql.WriteString(rc.RenderTable(stmt.Table))
+	sql.WriteString(" SET ")
+	sql.WriteString(sqlgen.RenderAssignments(rc, stmt.Sets))
+	if len(stmt.Joins) > 0 {
+		tables := make([]string, len(stmt.Joins))
+		ons := make([]string, 0, len(stmt.Joins)+1)
+		for i, join := range stmt.Joins {
+			tables[i] = rc.RenderTable(join.Table)
+			if on := sqlgen.RenderAndList(rc, join.On); on != "" {
+				ons = append(ons, on)
+			}
+		}
+		sql.WriteString(" FROM ")
+		sql.WriteString(strings.Join(tables, ", "))
+		if where := sqlgen.RenderAndList(rc, stmt.Where); where != "" {
+			ons = append(ons, where)
+		}
+		if len(ons) > 0 {
+			sql.WriteString(" WHERE ")
+			sql.WriteString(strings.Join(ons, " AND "))
+		}
+	} else if where := sqlgen.RenderAndList(rc, stmt.Where); where != "" {
+		sql.WriteString(" WHERE ")
+		sql.WriteString(where)
+	}
+	returning, err := sqlgen.RenderReturning(rc, "", stmt.Returning)
+	if err != nil {
+		return "", err
+	}
+	sql.WriteString(returning)
+	return sql.String(), nil
+}
+
+func (Spec) RenderDelete(rc *gooq.RenderContext, stmt gooq.DeleteStatement) (string, error) {
+	if len(stmt.Joins) > 0 {
 		return "", fmt.Errorf("gooq: DELETE with JOIN is not supported by dialect %s", Dialect)
 	}
-	return sqlgen.RenderDeleteFrom(target, where), nil
+	var sql strings.Builder
+	sql.WriteString("DELETE FROM ")
+	sql.WriteString(rc.RenderTable(stmt.Table))
+	if where := sqlgen.RenderAndList(rc, stmt.Where); where != "" {
+		sql.WriteString(" WHERE ")
+		sql.WriteString(where)
+	}
+	returning, err := sqlgen.RenderReturning(rc, "", stmt.Returning)
+	if err != nil {
+		return "", err
+	}
+	sql.WriteString(returning)
+	return sql.String(), nil
+}
+
+func (Spec) RenderExists(rc *gooq.RenderContext, stmt gooq.SelectStatement) (string, error) {
+	inner, err := (Spec{}).RenderSelect(rc, stmt)
+	if err != nil {
+		return "", err
+	}
+	return "SELECT COUNT(*) FROM (" + inner + ") WHERE ROWNUM = 1", nil
 }
 
 func (Spec) QuoteLiteral(s string) string { return sqlgen.QuoteLiteralStandard(s) }
-
-func (Spec) RenderUpdate(_ *gooq.RenderContext, target, sets, where string, joins []gooq.JoinRender) (string, error) {
-	if sqlgen.JoinsHaveOuter(joins) {
-		return "", fmt.Errorf("gooq: UPDATE with an outer join is not supported by dialect %s", Dialect)
-	}
-	return sqlgen.RenderUpdateFrom(target, sets, where, joins), nil
-}
-
-func (Spec) SupportsGroup(string) error { return nil }
-
-func (Spec) RollupWith() bool { return false }
-
-func (Spec) OmitLock() bool { return false }

@@ -123,36 +123,3 @@ func checkTenantJoins(rc *gooq.RenderContext, main gooq.Table, joins []*joinClau
 		"gooq: %s is not supported in a query that touches tenant table %s; swap to LEFT JOIN or call UnTenant()",
 		blocked, strings.Join(quoted, ", ")))
 }
-
-func tenantPredicate(rc *gooq.RenderContext, table gooq.Table) string {
-	if rc.TenantDisabled() {
-		return ""
-	}
-	if table == nil || table.Meta() == nil {
-		return ""
-	}
-	meta := table.Meta().TenantField()
-	if meta == nil {
-		return ""
-	}
-	ids, ok := rc.TenantIDs()
-	if !ok || len(ids) == 0 {
-		rc.Fail(fmt.Errorf("gooq: tenant value is required for %q.%s", table.TableName(), meta.ColumnName))
-		return ""
-	}
-	for _, id := range ids {
-		if err := gooq.CheckTenantValue(meta.LocalType, meta.ColumnName, id); err != nil {
-			rc.Fail(err)
-			return ""
-		}
-	}
-	column := table.Field(meta.ColumnName).Render(rc)
-	if len(ids) == 1 {
-		return column + " = " + rc.AddArg(ids[0])
-	}
-	placeholders := make([]string, len(ids))
-	for i, id := range ids {
-		placeholders[i] = rc.AddArg(id)
-	}
-	return column + " IN (" + strings.Join(placeholders, ", ") + ")"
-}

@@ -62,11 +62,28 @@ func (b *SelectBuilder) checkedSQL(spec gooq.DialectSpec, build func() *SelectBu
 // existsSQL 渲染存在性探测。普通方言是 SELECT EXISTS (SELECT 1 ...)。
 // 达梦是 SELECT COUNT(*) FROM (SELECT 1 ...) WHERE ROWNUM = 1。
 func (b *SelectBuilder) existsSQL(spec gooq.DialectSpec) (string, []any, error) {
-	sql, args, err := b.checkedSQL(spec, b.existsBuilder)
+	if b.buildErr != nil {
+		return "", nil, b.buildErr
+	}
+	rc := gooq.NewRenderContext(spec)
+	if err := rc.Err(); err != nil {
+		return "", nil, err
+	}
+	existsBuilder := b.existsBuilder()
+	seedTenant(rc, existsBuilder.hasCtxTenant, existsBuilder.ctxTenant)
+	restore, ok := existsBuilder.prepareScope(rc)
+	if !ok {
+		return "", nil, rc.Err()
+	}
+	defer restore()
+	sql, err := spec.RenderExists(rc, existsBuilder.buildSelectStatement())
 	if err != nil {
 		return "", nil, err
 	}
-	return spec.RenderExists(gooq.NewRenderContext(spec), sql), args, nil
+	if err = rc.Err(); err != nil {
+		return "", nil, err
+	}
+	return sql, rc.Args(), nil
 }
 
 // countValue 执行 COUNT(*) 查询（Count/RowsAndCount 共用）。

@@ -51,59 +51,216 @@ func (Spec) CastType(localType gooq.LocalType) string {
 	return sqlgen.CastType(castTypes, localType)
 }
 
-func (Spec) ShareLock() string { return "LOCK IN SHARE MODE" }
-
-func (Spec) RenderExists(_ *gooq.RenderContext, subSQL string) string {
-	return sqlgen.RenderSelectExists(subSQL)
+func (Spec) RenderExcluded(rc *gooq.RenderContext, column string) string {
+	return "VALUES(" + rc.Quote(column) + ")"
 }
 
-func (Spec) Returning() string { return "" }
-
-// RenderLimit 渲染 LIMIT/OFFSET。只有偏移时用最大无符号 bigint 表示不限制行数。
-func (Spec) RenderLimit(rc *gooq.RenderContext, limit, offset int) string {
-	if limit <= 0 && offset > 0 {
-		return fmt.Sprintf(" LIMIT 18446744073709551615 OFFSET %d", offset)
+func (Spec) RenderSelect(rc *gooq.RenderContext, stmt gooq.SelectStatement) (string, error) {
+	var sql strings.Builder
+	sql.WriteString(sqlgen.RenderCTEs(rc, stmt.CTEs, stmt.Recursive))
+	sql.WriteString("SELECT ")
+	if stmt.Distinct {
+		sql.WriteString("DISTINCT ")
 	}
-	return sqlgen.RenderLimitOffset(rc, limit, offset)
+	if len(stmt.Fields) == 0 {
+		sql.WriteString("*")
+	} else {
+		sql.WriteString(sqlgen.RenderList(rc, stmt.Fields))
+	}
+	sql.WriteString(" FROM ")
+	sql.WriteString(rc.RenderTable(stmt.From))
+	for _, join := range stmt.Joins {
+		sql.WriteString(" ")
+		sql.WriteString(join.Kind.Keyword())
+		sql.WriteString(" ")
+		sql.WriteString(rc.RenderTable(join.Table))
+		if on := sqlgen.RenderAndList(rc, join.On); on != "" {
+			sql.WriteString(" ON ")
+			sql.WriteString(on)
+		}
+	}
+	if where := sqlgen.RenderAndList(rc, stmt.Where); where != "" {
+		sql.WriteString(" WHERE ")
+		sql.WriteString(where)
+	}
+	if len(stmt.GroupBy) > 0 || stmt.GroupExt != "" {
+		parts := make([]string, 0, len(stmt.GroupBy)+len(stmt.GroupExtSets))
+		for _, group := range stmt.GroupBy {
+			parts = append(parts, rc.Render(group))
+		}
+		if stmt.GroupExt == gooq.GroupRollup {
+			parts = append(parts, sqlgen.RenderGroupExtFlat(rc, stmt.GroupExtSets)...)
+			sql.WriteString(" GROUP BY ")
+			sql.WriteString(strings.Join(parts, ", "))
+			sql.WriteString(" WITH ROLLUP")
+		} else {
+			if stmt.GroupExt != "" {
+				if err := sqlgen.RejectMySQLGroups(Dialect, stmt.GroupExt); err != nil {
+					return "", err
+				}
+				parts = append(parts, sqlgen.RenderGroupExtInline(rc, stmt.GroupExt, stmt.GroupExtSets))
+			}
+			sql.WriteString(" GROUP BY ")
+			sql.WriteString(strings.Join(parts, ", "))
+		}
+	}
+	if having := sqlgen.RenderAndList(rc, stmt.Having); having != "" {
+		sql.WriteString(" HAVING ")
+		sql.WriteString(having)
+	}
+	for _, setOp := range stmt.SetOps {
+		sql.WriteString(" ")
+		sql.WriteString(string(setOp.Op))
+		sql.WriteString(" ")
+		sql.WriteString(rc.RenderQuery(setOp.Query))
+	}
+	if len(stmt.OrderBy) > 0 {
+		sql.WriteString(" ORDER BY ")
+		sql.WriteString(sqlgen.RenderExprList(rc, stmt.OrderBy))
+	}
+	if stmt.Limit > 0 || stmt.Offset > 0 {
+		if stmt.Limit <= 0 && stmt.Offset > 0 {
+			fmt.Fprintf(&sql, " LIMIT 18446744073709551615 OFFSET %d", stmt.Offset)
+		} else {
+			sql.WriteString(sqlgen.RenderLimitOffset(stmt.Limit, stmt.Offset))
+		}
+	}
+	lock, err := sqlgen.RenderLock(rc, stmt.Lock, sqlgen.LockSyntax{
+		ForUpdate: "FOR UPDATE",
+		Share:     "LOCK IN SHARE MODE",
+		Wait:      true,
+	})
+	if err != nil {
+		return "", err
+	}
+	if lock != "" {
+		sql.WriteString(" ")
+		sql.WriteString(lock)
+	}
+	return sql.String(), nil
+}
+
+func (Spec) RenderInsert(rc *gooq.RenderContext, stmt gooq.InsertStatement) (string, error) {
+	var sql strings.Builder
+	if stmt.Query != nil {
+		sql.WriteString("INSERT INTO ")
+		sql.WriteString(rc.RenderTable(stmt.Table))
+		sql.WriteString(" (")
+		sql.WriteString(sqlgen.QuoteColumns(rc, stmt.Columns))
+		sql.WriteString(") ")
+		sql.WriteString(rc.RenderQuery(stmt.Query))
+		returning, err := sqlgen.RenderReturning(rc, "", stmt.Returning)
+		if err != nil {
+			return "", err
+		}
+		sql.WriteString(returning)
+		return sql.String(), nil
+	}
+	keyword := "INSERT"
+	if stmt.Upsert != nil && stmt.Upsert.DoNothing {
+		keyword = "INSERT IGNORE"
+	}
+	sql.WriteString(keyword)
+	sql.WriteString(" INTO ")
+	sql.WriteString(rc.RenderTable(stmt.Table))
+	sql.WriteString(" (")
+	sql.WriteString(sqlgen.QuoteColumns(rc, stmt.Columns))
+	sql.WriteString(") VALUES ")
+	sql.WriteString(sqlgen.RenderInsertRows(rc, stmt.Rows))
+	if stmt.Upsert != nil && !stmt.Upsert.DoNothing {
+		sets, err := sqlgen.RenderUpsertSets(rc, stmt.Upsert.Updates)
+		if err != nil {
+			return "", err
+		}
+		sql.WriteString(" ON DUPLICATE KEY UPDATE ")
+		sql.WriteString(sets)
+	}
+	returning, err := sqlgen.RenderReturning(rc, "", stmt.Returning)
+	if err != nil {
+		return "", err
+	}
+	sql.WriteString(returning)
+	return sql.String(), nil
+}
+
+func (Spec) RenderUpdate(rc *gooq.RenderContext, stmt gooq.UpdateStatement) (string, error) {
+	var sql strings.Builder
+	sql.WriteString("UPDATE ")
+	sql.WriteString(rc.RenderTable(stmt.Table))
+	for _, join := range stmt.Joins {
+		sql.WriteString(" ")
+		sql.WriteString(join.Kind.Keyword())
+		sql.WriteString(" ")
+		sql.WriteString(rc.RenderTable(join.Table))
+		if on := sqlgen.RenderAndList(rc, join.On); on != "" {
+			sql.WriteString(" ON ")
+			sql.WriteString(on)
+		}
+	}
+	sql.WriteString(" SET ")
+	sql.WriteString(sqlgen.RenderAssignments(rc, stmt.Sets))
+	if where := sqlgen.RenderAndList(rc, stmt.Where); where != "" {
+		sql.WriteString(" WHERE ")
+		sql.WriteString(where)
+	}
+	returning, err := sqlgen.RenderReturning(rc, "", stmt.Returning)
+	if err != nil {
+		return "", err
+	}
+	sql.WriteString(returning)
+	return sql.String(), nil
+}
+
+func (Spec) RenderDelete(rc *gooq.RenderContext, stmt gooq.DeleteStatement) (string, error) {
+	target := rc.RenderTable(stmt.Table)
+	var sql strings.Builder
+	if len(stmt.Joins) == 0 {
+		sql.WriteString("DELETE FROM ")
+		sql.WriteString(target)
+	} else {
+		alias := target
+		if name := stmt.Table.AliasName(); name != "" {
+			alias = rc.Quote(name)
+		}
+		sql.WriteString("DELETE ")
+		sql.WriteString(alias)
+		sql.WriteString(" FROM ")
+		sql.WriteString(target)
+		for _, join := range stmt.Joins {
+			sql.WriteString(" ")
+			sql.WriteString(join.Kind.Keyword())
+			sql.WriteString(" ")
+			sql.WriteString(rc.RenderTable(join.Table))
+			if on := sqlgen.RenderAndList(rc, join.On); on != "" {
+				sql.WriteString(" ON ")
+				sql.WriteString(on)
+			}
+		}
+	}
+	if where := sqlgen.RenderAndList(rc, stmt.Where); where != "" {
+		sql.WriteString(" WHERE ")
+		sql.WriteString(where)
+	}
+	returning, err := sqlgen.RenderReturning(rc, "", stmt.Returning)
+	if err != nil {
+		return "", err
+	}
+	sql.WriteString(returning)
+	return sql.String(), nil
+}
+
+func (Spec) RenderExists(rc *gooq.RenderContext, stmt gooq.SelectStatement) (string, error) {
+	inner, err := (Spec{}).RenderSelect(rc, stmt)
+	if err != nil {
+		return "", err
+	}
+	return "SELECT EXISTS (" + inner + ")", nil
 }
 
 // RenderCreateTableLike 复制表结构。LIKE 同时复制索引和默认值，不复制数据。
 func (Spec) RenderCreateTableLike(rc *gooq.RenderContext, template, target string) (string, error) {
 	return "CREATE TABLE IF NOT EXISTS " + rc.Quote(target) +
 		" LIKE " + rc.Quote(template), nil
-}
-
-func (Spec) InsertKeyword(doNothing bool) string {
-	if doNothing {
-		return "INSERT IGNORE"
-	}
-	return "INSERT"
-}
-
-func (Spec) RenderUpsert(rc *gooq.RenderContext, clause gooq.UpsertClause) (string, error) {
-	if clause.DoNothing {
-		return "", nil
-	}
-	sets, err := sqlgen.RenderUpsertSets(rc, clause.Updates)
-	if err != nil {
-		return "", err
-	}
-	return " ON DUPLICATE KEY UPDATE " + sets, nil
-}
-
-func (Spec) RenderExcluded(rc *gooq.RenderContext, column string) string {
-	return "VALUES(" + rc.Quote(column) + ")"
-}
-
-func (Spec) RenderDelete(rc *gooq.RenderContext, target string, joins []gooq.JoinRender, where string) (string, error) {
-	if len(joins) == 0 {
-		return sqlgen.RenderDeleteFrom(target, where), nil
-	}
-	sqlStr := "DELETE " + deleteTargetAlias(target) + " FROM " + target + " " + renderJoined(joins)
-	if where != "" {
-		sqlStr += " WHERE " + where
-	}
-	return sqlStr, nil
 }
 
 // QuoteLiteral 转义 MySQL 字符串字面量。
@@ -114,53 +271,4 @@ func (Spec) QuoteLiteral(s string) string { return quoteLiteralMySQL(s) }
 func quoteLiteralMySQL(s string) string {
 	replacer := strings.NewReplacer(`\`, `\\`, `'`, `''`)
 	return "'" + replacer.Replace(s) + "'"
-}
-
-func deleteTargetAlias(target string) string {
-	const marker = " AS "
-	if index := strings.LastIndex(target, marker); index >= 0 {
-		return target[index+len(marker):]
-	}
-	return target
-}
-
-func renderJoined(joins []gooq.JoinRender) string {
-	parts := make([]string, 0, len(joins))
-	for _, join := range joins {
-		part := join.Kind.Keyword() + " " + join.Table
-		if join.On != "" {
-			part += " ON " + join.On
-		}
-		parts = append(parts, part)
-	}
-	return strings.Join(parts, " ")
-}
-
-// UpdateJoinsBeforeSet 为 true：带 JOIN 的 UPDATE 把连接写在 SET 前面。
-// 调用方据此把位置参数排成 JOIN、SET、WHERE。
-// 自定义方言如果写出同样的语句形状，也要实现这个方法。编号占位符不要实现。
-func (Spec) UpdateJoinsBeforeSet() bool { return true }
-
-func (Spec) RenderUpdate(_ *gooq.RenderContext, target, sets, where string, joins []gooq.JoinRender) (string, error) {
-	if len(joins) == 0 {
-		return sqlgen.RenderUpdateBase(target, sets, where), nil
-	}
-	sqlStr := "UPDATE " + target + " " + renderJoined(joins) + " SET " + sets
-	if where != "" {
-		sqlStr += " WHERE " + where
-	}
-	return sqlStr, nil
-}
-
-func (Spec) SupportsGroup(ext string) error {
-	return sqlgen.RejectMySQLGroups(Dialect, ext)
-}
-
-func (Spec) RollupWith() bool { return true }
-
-func (Spec) OmitLock() bool { return false }
-
-// RenderRowLockWait 渲染 SKIP LOCKED 或 NOWAIT。
-func (Spec) RenderRowLockWait(wait gooq.RowLockWait) (string, error) {
-	return sqlgen.RenderRowLockWait(Dialect, wait)
 }

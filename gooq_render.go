@@ -126,6 +126,38 @@ func (rc *RenderContext) RenderValue(v any) string {
 	return rc.AddArg(v)
 }
 
+// RenderTable 渲染表引用。派生表走 Expression（带括号与别名），实表走 schema、分片物理名与别名。
+func (rc *RenderContext) RenderTable(t Table) string {
+	if t == nil {
+		return ""
+	}
+	if expr, ok := t.(Expression); ok {
+		return expr.Render(rc)
+	}
+	tableName := t.TableName()
+	schema := ""
+	if m := t.Meta(); m != nil {
+		tableName = ResolveTableName(rc, t, tableName)
+		schema = m.Schema
+	}
+	name := rc.Quote(tableName)
+	if schema != "" {
+		name = rc.Quote(schema) + "." + name
+	}
+	if alias := t.AliasName(); alias != "" {
+		name += " AS " + rc.Quote(alias)
+	}
+	return name
+}
+
+// RenderQuery 渲染嵌套 SELECT（不带外层括号）。
+func (rc *RenderContext) RenderQuery(q Query) string {
+	if q == nil {
+		return ""
+	}
+	return q.RenderQuery(rc)
+}
+
 // SwapQueryShard 换成这条查询自己的分片值，并换一块空的表名缓存。
 // 没调用 ShardBy 时 has 为 false，不沿用外层的值。
 func (rc *RenderContext) SwapQueryShard(has bool, value any) QueryShardState {

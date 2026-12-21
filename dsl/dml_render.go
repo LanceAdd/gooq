@@ -2,6 +2,7 @@ package dsl
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -65,6 +66,60 @@ func (b *DMLBuilder) ToSql(spec gooq.DialectSpec) (string, []any, error) {
 	return sql, args, nil
 }
 
+func (b *DMLBuilder) upsertClause() *gooq.UpsertClause {
+	if b.upsert == nil {
+		return nil
+	}
+	updates := make([]gooq.Assignment, 0, len(b.upsert.updateMap))
+	for _, column := range slices.Sorted(maps.Keys(b.upsert.updateMap)) {
+		updates = append(updates, gooq.Assignment{Column: column, Value: b.upsert.updateMap[column]})
+	}
+	return &gooq.UpsertClause{
+		DoNothing:    b.upsert.doNothing,
+		ConflictCols: slices.Clone(b.upsert.conflictCols),
+		Updates:      updates,
+	}
+}
+
+func assignmentsFromColumnValues(values []columnValue) []gooq.Assignment {
+	assignments := make([]gooq.Assignment, len(values))
+	for i, cv := range values {
+		assignments[i] = gooq.Assignment{Column: cv.column, Value: cv.value, Null: cv.null}
+	}
+	return assignments
+}
+
+func (b *DMLBuilder) whereExprs(rc *gooq.RenderContext) []gooq.Expression {
+	checkTenantJoins(rc, b.table, b.joins)
+	where := make([]gooq.Expression, 0, len(b.conditions)+1)
+	for _, c := range b.conditions {
+		where = append(where, parenExpr{inner: c})
+	}
+	where = appendTenantExpr(where, b.table)
+	for _, j := range b.joins {
+		if !joinSoftDeleteInWhere(j.kind) {
+			continue
+		}
+		where = appendTenantExpr(where, j.table)
+	}
+	return where
+}
+
+func (b *DMLBuilder) joinClauses() []gooq.JoinClause {
+	clauses := make([]gooq.JoinClause, 0, len(b.joins))
+	for _, j := range b.joins {
+		clause := gooq.JoinClause{Kind: j.kind, Table: j.table}
+		for _, c := range j.on {
+			clause.On = append(clause.On, parenExpr{inner: c})
+		}
+		if !joinSoftDeleteInWhere(j.kind) {
+			clause.On = appendTenantExpr(clause.On, j.table)
+		}
+		clauses = append(clauses, clause)
+	}
+	return clauses
+}
+
 func (b *DMLBuilder) renderInsertFrom(rc *gooq.RenderContext) (string, []any, error) {
 	if err := b.rejectTenantInsertFrom(rc); err != nil {
 		return "", nil, err
@@ -84,17 +139,18 @@ func (b *DMLBuilder) renderInsertFrom(rc *gooq.RenderContext) (string, []any, er
 	if len(columns) == 0 {
 		return "", nil, fmt.Errorf("gooq: insert-from columns is empty")
 	}
-	subSQL := b.selectBuilder.renderSelect(rc)
-	var sqlStr = fmt.Sprintf(
-		"INSERT INTO %s (%s) %s",
-		tableNameSQL(rc, b.table),
-		strings.Join(quoteColumns(rc, columns), ", "),
-		subSQL,
-	)
-	if returning, err := b.renderReturning(rc); err != nil {
+	spec := rc.Spec()
+	if spec == nil {
+		return "", nil, rc.Err()
+	}
+	sqlStr, err := spec.RenderInsert(rc, gooq.InsertStatement{
+		Table:     b.table,
+		Columns:   columns,
+		Query:     b.selectBuilder,
+		Returning: b.returning,
+	})
+	if err != nil {
 		return "", nil, err
-	} else if returning != "" {
-		sqlStr += returning
 	}
 	return sqlStr, rc.Args(), nil
 }
@@ -127,95 +183,36 @@ func (b *DMLBuilder) renderInsert(rc *gooq.RenderContext) (string, []any, error)
 	if len(columns) == 0 {
 		return "", nil, fmt.Errorf("gooq: insert columns is empty")
 	}
-	rows := make([][]string, len(b.insertRows))
+	rows := make([][]gooq.Value, len(b.insertRows))
 	for i, row := range b.insertRows {
-		placeholders := make([]string, len(columns))
-		for j, col := range columns {
-			placeholders[j] = placeValue(rc, row, col)
+		cells := make([]gooq.Value, len(columns))
+		for j, column := range columns {
+			cell := gooq.Value{Null: true}
+			for _, cv := range row {
+				if cv.column == column {
+					cell = gooq.Value{Value: cv.value, Null: cv.null}
+					break
+				}
+			}
+			cells[j] = cell
 		}
-		rows[i] = placeholders
+		rows[i] = cells
 	}
 	spec := rc.Spec()
 	if spec == nil {
 		return "", nil, rc.Err()
 	}
-	if b.upsert != nil {
-		if renderer, ok := spec.(gooq.InsertRenderer); ok {
-			sqlStr, err := renderer.RenderInsert(rc, gooq.InsertStatement{
-				Table:   tableNameSQL(rc, b.table),
-				Columns: columns,
-				Rows:    rows,
-				Upsert: &gooq.UpsertClause{
-					DoNothing:    b.upsert.doNothing,
-					ConflictCols: b.upsert.conflictCols,
-					Updates:      b.upsert.updateMap,
-				},
-			})
-			if err != nil {
-				return "", nil, err
-			}
-			if returning, retErr := b.renderReturning(rc); retErr != nil {
-				return "", nil, retErr
-			} else if returning != "" {
-				sqlStr += returning
-			}
-			return sqlStr, rc.Args(), nil
-		}
-	}
-	joined := make([]string, len(rows))
-	for i, row := range rows {
-		joined[i] = "(" + strings.Join(row, ", ") + ")"
-	}
-	doNothing := b.upsert != nil && b.upsert.doNothing
-	var sqlStr = fmt.Sprintf(
-		"%s INTO %s (%s) VALUES %s",
-		spec.InsertKeyword(doNothing),
-		tableNameSQL(rc, b.table),
-		strings.Join(quoteColumns(rc, columns), ", "),
-		strings.Join(joined, ", "),
-	)
-	if b.upsert != nil {
-		upsertSQL, err := spec.RenderUpsert(rc, gooq.UpsertClause{
-			DoNothing:    b.upsert.doNothing,
-			ConflictCols: b.upsert.conflictCols,
-			Updates:      b.upsert.updateMap,
-		})
-		if err != nil {
-			return "", nil, err
-		}
-		sqlStr += upsertSQL
-	}
-	if returning, err := b.renderReturning(rc); err != nil {
+	sqlStr, err := spec.RenderInsert(rc, gooq.InsertStatement{
+		Table:     b.table,
+		Columns:   columns,
+		Rows:      rows,
+		Upsert:    b.upsertClause(),
+		Returning: b.returning,
+	})
+	if err != nil {
 		return "", nil, err
-	} else if returning != "" {
-		sqlStr += returning
 	}
 	return sqlStr, rc.Args(), nil
-}
-
-func quoteColumns(rc *gooq.RenderContext, columns []string) []string {
-	result := make([]string, len(columns))
-	for i, c := range columns {
-		result[i] = rc.Quote(c)
-	}
-	return result
-}
-
-func placeValue(rc *gooq.RenderContext, row []columnValue, column string) string {
-	for _, cv := range row {
-		if cv.column != column {
-			continue
-		}
-		if cv.null {
-			return "NULL"
-		}
-		if expr, ok := cv.value.(gooq.Expression); ok {
-			valSQL := rc.Render(expr)
-			return valSQL
-		}
-		return rc.AddArg(cv.value)
-	}
-	return "NULL"
 }
 
 func (b *DMLBuilder) renderUpdate(rc *gooq.RenderContext) (string, []any, error) {
@@ -225,49 +222,21 @@ func (b *DMLBuilder) renderUpdate(rc *gooq.RenderContext) (string, []any, error)
 	if err := b.rejectTenantSets(rc, b.setValues); err != nil {
 		return "", nil, err
 	}
-	return b.renderUpdateStatement(rc, func() string { return b.renderSets(rc) })
-}
-
-func joinsBeforeSet(spec gooq.DialectSpec) bool {
-	order, ok := spec.(gooq.UpdateJoinsBeforeSet)
-	return ok && order.UpdateJoinsBeforeSet()
-}
-
-// renderUpdateStatement 按 SET、JOIN、WHERE 收集参数。
-// MySQL 家族的 SQL 把 JOIN 写在 SET 前面，参数在 RETURNING 之前改成同样的顺序。
-// 每段参数单独拷贝。它们来自同一条参数切片，直接拼接会被后续 append 盖掉。
-func (b *DMLBuilder) renderUpdateStatement(rc *gooq.RenderContext, renderSets func() string) (string, []any, error) {
 	spec := rc.Spec()
 	if spec == nil {
 		return "", nil, rc.Err()
 	}
-	target := renderTableName(rc, b.table)
-	setMark := len(rc.Args())
-	sets := renderSets()
-	setArgs := slices.Clone(rc.Args()[setMark:])
-	joinMark := len(rc.Args())
-	joins := b.joinRenders(rc)
-	joinArgs := slices.Clone(rc.Args()[joinMark:])
-	whereMark := len(rc.Args())
-	where := b.renderWhere(rc)
-	whereArgs := slices.Clone(rc.Args()[whereMark:])
-	sqlStr, err := spec.RenderUpdate(rc, target, sets, where, joins)
+	sqlStr, err := spec.RenderUpdate(rc, gooq.UpdateStatement{
+		Table:     b.table,
+		Joins:     b.joinClauses(),
+		Sets:      assignmentsFromColumnValues(b.setValues),
+		Where:     b.whereExprs(rc),
+		Returning: b.returning,
+	})
 	if err != nil {
 		return "", nil, err
 	}
-	if len(joins) > 0 && joinsBeforeSet(spec) {
-		ordered := make([]any, 0, len(rc.Args()))
-		ordered = append(ordered, rc.Args()[:setMark]...)
-		ordered = append(ordered, joinArgs...)
-		ordered = append(ordered, setArgs...)
-		ordered = append(ordered, whereArgs...)
-		rc.SetArgs(ordered)
-	}
-	returning, err := b.renderReturning(rc)
-	if err != nil {
-		return "", nil, err
-	}
-	return sqlStr + returning, rc.Args(), nil
+	return sqlStr, rc.Args(), nil
 }
 
 func (b *DMLBuilder) validateBatchUpdateKeys(keys []string) error {
@@ -338,12 +307,26 @@ func (b *DMLBuilder) renderBatchDML(spec gooq.DialectSpec) ([]string, [][]any, e
 			continue
 		}
 		rc := gooq.NewRenderContext(spec)
+		if err := rc.Err(); err != nil {
+			return nil, nil, err
+		}
 		b.installShard(rc)
 		b.installTenant(rc)
 		if err := b.rejectTenantSets(rc, sets); err != nil {
 			return nil, nil, err
 		}
-		var sqlStr string
+		whereExprs := make([]gooq.Expression, 0, len(where)+len(b.conditions)+1)
+		for _, cv := range where {
+			whereExprs = append(whereExprs, batchKeyPredicate{column: cv.column, value: cv.value})
+		}
+		for _, c := range b.conditions {
+			whereExprs = append(whereExprs, parenExpr{inner: c})
+		}
+		whereExprs = appendTenantExpr(whereExprs, b.table)
+		var (
+			sqlStr string
+			err    error
+		)
 		switch b.kind {
 		case dmlDelete:
 			var softField *gooq.FieldMeta
@@ -355,33 +338,34 @@ func (b *DMLBuilder) renderBatchDML(spec gooq.DialectSpec) ([]string, [][]any, e
 				if !ok {
 					return nil, nil, fmt.Errorf("gooq: soft delete column %q has unsupported type %q", softField.ColumnName, softField.LocalType)
 				}
-				sqlStr = fmt.Sprintf(
-					"UPDATE %s SET %s = %s",
-					tableNameSQL(rc, b.table),
-					rc.Quote(softField.ColumnName),
-					rc.AddArg(value),
-				)
+				sqlStr, err = spec.RenderUpdate(rc, gooq.UpdateStatement{
+					Table: b.table,
+					Sets: []gooq.Assignment{{
+						Column: softField.ColumnName,
+						Value:  value,
+					}},
+					Where: whereExprs,
+				})
 			} else {
-				sqlStr = "DELETE FROM " + tableNameSQL(rc, b.table)
+				sqlStr, err = spec.RenderDelete(rc, gooq.DeleteStatement{
+					Table: b.table,
+					Where: whereExprs,
+				})
 			}
 		default:
-			placeholders := make([]string, len(sets))
-			for i := range sets {
-				placeholders[i] = renderSetValue(rc, sets[i])
-			}
-			sqlStr = fmt.Sprintf("UPDATE %s SET %s", tableNameSQL(rc, b.table), strings.Join(placeholders, ", "))
+			sqlStr, err = spec.RenderUpdate(rc, gooq.UpdateStatement{
+				Table: b.table,
+				Sets:  assignmentsFromColumnValues(sets),
+				Where: whereExprs,
+			})
 		}
-		whereParts := make([]string, len(where))
-		for i, cv := range where {
-			whereParts[i] = fmt.Sprintf("%s = %s", rc.Quote(cv.column), rc.AddArg(cv.value))
-		}
-		if extra := b.renderWhere(rc); extra != "" {
-			whereParts = append(whereParts, extra)
-		}
-		if err := rc.Err(); err != nil {
+		if err != nil {
 			return nil, nil, err
 		}
-		sqls = append(sqls, sqlStr+" WHERE "+strings.Join(whereParts, " AND "))
+		if err = rc.Err(); err != nil {
+			return nil, nil, err
+		}
+		sqls = append(sqls, sqlStr)
 		argss = append(argss, rc.Args())
 	}
 	return sqls, argss, nil
@@ -397,14 +381,14 @@ func (b *DMLBuilder) renderDelete(rc *gooq.RenderContext) (string, []any, error)
 	if spec == nil {
 		return "", nil, rc.Err()
 	}
-	sqlStr, err := spec.RenderDelete(rc, renderTableName(rc, b.table), b.joinRenders(rc), b.renderWhere(rc))
+	sqlStr, err := spec.RenderDelete(rc, gooq.DeleteStatement{
+		Table:     b.table,
+		Joins:     b.joinClauses(),
+		Where:     b.whereExprs(rc),
+		Returning: b.returning,
+	})
 	if err != nil {
 		return "", nil, err
-	}
-	if returning, err := b.renderReturning(rc); err != nil {
-		return "", nil, err
-	} else if returning != "" {
-		sqlStr += returning
 	}
 	return sqlStr, rc.Args(), nil
 }
@@ -416,99 +400,22 @@ func (b *DMLBuilder) renderSoftDelete(rc *gooq.RenderContext, softField *gooq.Fi
 	if !ok {
 		return "", nil, fmt.Errorf("gooq: soft delete column %q has unsupported type %q", softField.ColumnName, softField.LocalType)
 	}
-	return b.renderUpdateStatement(rc, func() string {
-		return renderSetValue(rc, columnValue{column: softField.ColumnName, value: value})
-	})
-}
-
-func (b *DMLBuilder) renderWhere(rc *gooq.RenderContext) string {
-	checkTenantJoins(rc, b.table, b.joins)
-	var parts []string
-	for _, c := range b.conditions {
-		condSQL := rc.Render(c)
-		if condSQL != "" {
-			parts = append(parts, parenthesizeSQL(condSQL))
-		}
-	}
-	if tenant := tenantPredicate(rc, b.table); tenant != "" {
-		parts = append(parts, tenant)
-	}
-	for _, j := range b.joins {
-		if !joinSoftDeleteInWhere(j.kind) {
-			continue
-		}
-		if tenant := tenantPredicate(rc, j.table); tenant != "" {
-			parts = append(parts, tenant)
-		}
-	}
-	return strings.Join(parts, " AND ")
-}
-
-func (b *DMLBuilder) renderSets(rc *gooq.RenderContext) string {
-	var sets []string
-	for _, cv := range b.setValues {
-		sets = append(sets, renderSetValue(rc, cv))
-	}
-	return strings.Join(sets, ", ")
-}
-
-// renderSetValue 渲染 SET 值：NULL、表达式片段，或绑定参数。
-func renderSetValue(rc *gooq.RenderContext, cv columnValue) string {
-	if cv.null {
-		return rc.Quote(cv.column) + " = NULL"
-	}
-	if expr, ok := cv.value.(gooq.Expression); ok {
-		valSQL := rc.Render(expr)
-		return fmt.Sprintf("%s = %s", rc.Quote(cv.column), valSQL)
-	}
-	return fmt.Sprintf("%s = %s", rc.Quote(cv.column), rc.AddArg(cv.value))
-}
-
-func (b *DMLBuilder) joinRenders(rc *gooq.RenderContext) []gooq.JoinRender {
-	out := make([]gooq.JoinRender, 0, len(b.joins))
-	for _, j := range b.joins {
-		rejectLateralJoin(rc, j.kind)
-		out = append(out, gooq.JoinRender{
-			Kind:  j.kind,
-			Table: renderTableName(rc, j.table),
-			On:    b.renderJoinCond(rc, j),
-		})
-	}
-	return out
-}
-
-func (b *DMLBuilder) renderJoinCond(rc *gooq.RenderContext, j *joinClause) string {
-	var ons []string
-	for _, c := range j.on {
-		onSQL := rc.Render(c)
-		if onSQL != "" {
-			ons = append(ons, parenthesizeSQL(onSQL))
-		}
-	}
-	if !joinSoftDeleteInWhere(j.kind) {
-		if tenant := tenantPredicate(rc, j.table); tenant != "" {
-			ons = append(ons, tenant)
-		}
-	}
-	return strings.Join(ons, " AND ")
-}
-
-func (b *DMLBuilder) renderReturning(rc *gooq.RenderContext) (string, error) {
-	if len(b.returning) == 0 {
-		return "", nil
-	}
 	spec := rc.Spec()
 	if spec == nil {
-		return "", rc.Err()
+		return "", nil, rc.Err()
 	}
-	keyword := spec.Returning()
-	if keyword == "" {
-		return "", fmt.Errorf("gooq: RETURNING is not supported by dialect %s", rc.Dialect())
+	sqlStr, err := spec.RenderUpdate(rc, gooq.UpdateStatement{
+		Table: b.table,
+		Joins: b.joinClauses(),
+		Sets: []gooq.Assignment{{
+			Column: softField.ColumnName,
+			Value:  value,
+		}},
+		Where:     b.whereExprs(rc),
+		Returning: b.returning,
+	})
+	if err != nil {
+		return "", nil, err
 	}
-	var parts []string
-	for _, f := range b.returning {
-		fieldSQL := rc.Render(f)
-		parts = append(parts, fieldSQL)
-	}
-	return " " + keyword + " " + strings.Join(parts, ", "), nil
+	return sqlStr, rc.Args(), nil
 }

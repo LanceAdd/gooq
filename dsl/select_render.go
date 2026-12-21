@@ -1,15 +1,12 @@
 package dsl
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/lanceadd/gooq"
 )
 
 // Render 渲染带括号的子查询。
 func (b *SelectBuilder) Render(rc *gooq.RenderContext) string {
-	sql := b.renderSelect(rc)
+	sql := b.RenderQuery(rc)
 	sql = "(" + sql + ")"
 	if b.alias != "" {
 		sql += " AS " + rc.Quote(b.alias)
@@ -34,273 +31,101 @@ func (b *SelectBuilder) ToSql(spec gooq.DialectSpec) (string, []any, error) {
 		return "", nil, err
 	}
 	seedTenant(rc, b.hasCtxTenant, b.ctxTenant)
-	sql := b.renderSelect(rc)
+	sql := b.RenderQuery(rc)
 	if err := rc.Err(); err != nil {
 		return "", nil, err
 	}
 	return sql, rc.Args(), nil
 }
 
-func (b *SelectBuilder) renderGroupExt(rc *gooq.RenderContext) string {
-	if b.groupExt == "" {
+// RenderQuery 渲染不带外层括号的 SELECT。分片与租户作用域在渲染期间生效。
+func (b *SelectBuilder) RenderQuery(rc *gooq.RenderContext) string {
+	restore, ok := b.prepareScope(rc)
+	if !ok {
 		return ""
 	}
+	defer restore()
 	spec := rc.Spec()
 	if spec == nil {
 		return ""
 	}
-	if err := spec.SupportsGroup(b.groupExt); err != nil {
+	sql, err := spec.RenderSelect(rc, b.buildSelectStatement())
+	if err != nil {
 		rc.Fail(err)
 		return ""
 	}
-	switch b.groupExt {
-	case gooq.GroupRollup, gooq.GroupCube:
-		var flat []string
-		for _, set := range b.groupExtSets {
-			for _, f := range set {
-				groupSQL := rc.Render(f)
-				flat = append(flat, groupSQL)
-			}
-		}
-		return b.groupExt + "(" + strings.Join(flat, ", ") + ")"
-	case gooq.GroupGroupingSets:
-		var setParts []string
-		for _, set := range b.groupExtSets {
-			var fields []string
-			for _, f := range set {
-				groupSQL := rc.Render(f)
-				fields = append(fields, groupSQL)
-			}
-			setParts = append(setParts, "("+strings.Join(fields, ", ")+")")
-		}
-		return b.groupExt + "(" + strings.Join(setParts, ", ") + ")"
-	default:
-		return ""
-	}
+	return sql
 }
 
-func (b *SelectBuilder) renderSelect(rc *gooq.RenderContext) string {
+func (b *SelectBuilder) prepareScope(rc *gooq.RenderContext) (func(), bool) {
 	if b.buildErr != nil {
 		rc.Fail(b.buildErr)
-		return ""
+		return nil, false
 	}
 	prev := rc.SwapQueryShard(b.hasShardValue, b.shardingValue)
-	defer rc.RestoreQueryShard(prev)
-	defer bindTenantLayer(rc, b.untenant, b.hasTenantIDs, b.tenantIDs)()
+	restoreTenant := bindTenantLayer(rc, b.untenant, b.hasTenantIDs, b.tenantIDs)
 	checkTenantJoins(rc, b.from, b.joins)
 	if base := gooq.TableBaseOf(b.from); base != nil {
 		rc.SetMainTable(base)
 	}
-	var (
-		sql     strings.Builder
-		selects []string
-	)
-	if len(b.ctes) > 0 {
-		var cteParts []string
-		for _, cte := range b.ctes {
-			cteSQL := cte.query.renderSelect(rc)
-			cteParts = append(cteParts, rc.Quote(cte.name)+" AS ("+cteSQL+")")
-		}
-		sql.WriteString("WITH ")
-		if b.recursive {
-			sql.WriteString("RECURSIVE ")
-		}
-		sql.WriteString(strings.Join(cteParts, ", "))
-		sql.WriteString(" ")
+	return func() {
+		restoreTenant()
+		rc.RestoreQueryShard(prev)
+	}, true
+}
+
+func (b *SelectBuilder) buildSelectStatement() gooq.SelectStatement {
+	stmt := gooq.SelectStatement{
+		Recursive:    b.recursive,
+		CTEs:         b.ctes,
+		Distinct:     b.distinct,
+		Fields:       b.fields,
+		From:         b.from,
+		Joins:        make([]gooq.JoinClause, 0, len(b.joins)),
+		Where:        b.whereExprs(),
+		GroupBy:      b.groupBy,
+		GroupExt:     b.groupExt,
+		GroupExtSets: b.groupExtSets,
+		Having:       b.having,
+		SetOps:       b.setOps,
+		OrderBy:      b.orderBy,
+		Limit:        b.limit,
+		Offset:       b.offset,
+		Lock:         gooq.LockClause{Mode: b.lock, Wait: b.lockWait},
 	}
-	sql.WriteString("SELECT ")
-	if b.distinct {
-		sql.WriteString("DISTINCT ")
-	}
-	if len(b.fields) == 0 {
-		sql.WriteString("*")
-	} else {
-		for _, f := range b.fields {
-			selectSQL := rc.Render(f)
-			if selectSQL != "" {
-				selects = append(selects, selectSQL)
-			}
-		}
-		sql.WriteString(strings.Join(selects, ", "))
-	}
-	sql.WriteString(" FROM ")
-	sql.WriteString(renderTableName(rc, b.from))
 	for _, j := range b.joins {
-		rejectLateralJoin(rc, j.kind)
-		sql.WriteString(" ")
-		sql.WriteString(j.kind.Keyword())
-		sql.WriteString(" ")
-		sql.WriteString(renderTableName(rc, j.table))
-		var ons []string
+		clause := gooq.JoinClause{Kind: j.kind, Table: j.table}
 		for _, c := range j.on {
-			onSQL := rc.Render(c)
-			if onSQL != "" {
-				ons = append(ons, parenthesizeSQL(onSQL))
-			}
+			clause.On = append(clause.On, parenExpr{inner: c})
 		}
 		if !joinSoftDeleteInWhere(j.kind) {
-			if soft := b.softDeleteSQL(rc, j.table); soft != "" {
-				ons = append(ons, soft)
+			if soft := b.softDeleteExpr(j.table); soft != nil {
+				clause.On = append(clause.On, soft)
 			}
-			if tenant := tenantPredicate(rc, j.table); tenant != "" {
-				ons = append(ons, tenant)
-			}
+			clause.On = appendTenantExpr(clause.On, j.table)
 		}
-		if len(ons) > 0 {
-			sql.WriteString(" ON ")
-			sql.WriteString(strings.Join(ons, " AND "))
-		}
+		stmt.Joins = append(stmt.Joins, clause)
 	}
-	if where := b.renderWhere(rc); where != "" {
-		sql.WriteString(" WHERE ")
-		sql.WriteString(where)
-	}
-	if len(b.groupBy) > 0 || b.groupExt != "" {
-		var groups []string
-		for _, g := range b.groupBy {
-			groupSQL := rc.Render(g)
-			groups = append(groups, groupSQL)
-		}
-		if b.groupExt == gooq.GroupRollup && rc.Spec() != nil && rc.Spec().RollupWith() {
-			for _, set := range b.groupExtSets {
-				for _, f := range set {
-					groupSQL := rc.Render(f)
-					groups = append(groups, groupSQL)
-				}
-			}
-			sql.WriteString(" GROUP BY ")
-			sql.WriteString(strings.Join(groups, ", "))
-			sql.WriteString(" WITH ROLLUP")
-		} else {
-			// 其余方言括号语法：ROLLUP(a,b) / CUBE(a,b) / GROUPING SETS((a),(b))。
-			if b.groupExt != "" {
-				groups = append(groups, b.renderGroupExt(rc))
-			}
-			sql.WriteString(" GROUP BY ")
-			sql.WriteString(strings.Join(groups, ", "))
-		}
-	}
-	if len(b.having) > 0 {
-		var haves []string
-		for _, h := range b.having {
-			havingSQL := rc.Render(h)
-			if havingSQL != "" {
-				haves = append(haves, havingSQL)
-			}
-		}
-		if len(haves) > 0 {
-			sql.WriteString(" HAVING ")
-			sql.WriteString(strings.Join(haves, " AND "))
-		}
-	}
-	// 集合操作：整体 ORDER BY / LIMIT 作用于组合结果。
-	for _, so := range b.setOps {
-		subSQL := so.query.renderSelect(rc)
-		sql.WriteString(" ")
-		sql.WriteString(string(so.op))
-		sql.WriteString(" ")
-		sql.WriteString(subSQL)
-	}
-	if len(b.orderBy) > 0 {
-		var orders []string
-		for _, o := range b.orderBy {
-			orderSQL := rc.Render(o)
-			orders = append(orders, orderSQL)
-		}
-		sql.WriteString(" ORDER BY ")
-		sql.WriteString(strings.Join(orders, ", "))
-	}
-	if (b.limit > 0 || b.offset > 0) && rc.Spec() != nil {
-		sql.WriteString(rc.Spec().RenderLimit(rc, b.limit, b.offset))
-	}
-	b.writeLock(rc, &sql)
-	return sql.String()
+	return stmt
 }
 
-func (b *SelectBuilder) writeLock(rc *gooq.RenderContext, sql *strings.Builder) {
-	if b.lock == lockNone {
-		if b.lockWait != "" {
-			rc.Fail(fmt.Errorf("gooq: %s requires LockForUpdate or LockInShareMode", b.lockWait.Keyword()))
-		}
-		return
-	}
-	spec := rc.Spec()
-	if spec == nil {
-		return
-	}
-	if b.lockWait == "" {
-		if spec.OmitLock() {
-			return
-		}
-		keyword, ok := b.lockKeyword(rc, spec)
-		if !ok {
-			return
-		}
-		sql.WriteByte(' ')
-		sql.WriteString(keyword)
-		return
-	}
-	renderer, ok := spec.(gooq.RenderRowLockWait)
-	if !ok {
-		rc.Fail(fmt.Errorf("gooq: %s is not supported by dialect %s", b.lockWait.Keyword(), rc.Dialect()))
-		return
-	}
-	clause, err := renderer.RenderRowLockWait(b.lockWait)
-	if err != nil {
-		rc.Fail(err)
-		return
-	}
-	if clause == "" {
-		rc.Fail(fmt.Errorf("gooq: %s is not supported by dialect %s", b.lockWait.Keyword(), rc.Dialect()))
-		return
-	}
-	keyword, ok := b.lockKeyword(rc, spec)
-	if !ok {
-		return
-	}
-	sql.WriteByte(' ')
-	sql.WriteString(keyword)
-	sql.WriteByte(' ')
-	sql.WriteString(clause)
-}
-
-func (b *SelectBuilder) lockKeyword(rc *gooq.RenderContext, spec gooq.DialectSpec) (string, bool) {
-	if b.lock == lockInShareMode {
-		clause := spec.ShareLock()
-		if clause == "" {
-			rc.Fail(fmt.Errorf("gooq: LOCK IN SHARE MODE is not supported by dialect %s", rc.Dialect()))
-			return "", false
-		}
-		return clause, true
-	}
-	return string(lockForUpdate), true
-}
-
-// renderWhere 渲染 WHERE 条件（含 FROM 与内连接的软删除自动条件）。
-func (b *SelectBuilder) renderWhere(rc *gooq.RenderContext) string {
-	var parts []string
+func (b *SelectBuilder) whereExprs() []gooq.Expression {
+	where := make([]gooq.Expression, 0, len(b.conditions)+1+2*len(b.joins))
 	for _, c := range b.conditions {
-		condSQL := rc.Render(c)
-		if condSQL != "" {
-			parts = append(parts, parenthesizeSQL(condSQL))
-		}
+		where = append(where, parenExpr{inner: c})
 	}
-	if soft := b.softDeleteSQL(rc, b.from); soft != "" {
-		parts = append(parts, soft)
+	if soft := b.softDeleteExpr(b.from); soft != nil {
+		where = append(where, soft)
 	}
-	if tenant := tenantPredicate(rc, b.from); tenant != "" {
-		parts = append(parts, tenant)
-	}
+	where = appendTenantExpr(where, b.from)
 	for _, j := range b.joins {
 		if !joinSoftDeleteInWhere(j.kind) {
 			continue
 		}
-		if soft := b.softDeleteSQL(rc, j.table); soft != "" {
-			parts = append(parts, soft)
+		if soft := b.softDeleteExpr(j.table); soft != nil {
+			where = append(where, soft)
 		}
-		if tenant := tenantPredicate(rc, j.table); tenant != "" {
-			parts = append(parts, tenant)
-		}
+		where = appendTenantExpr(where, j.table)
 	}
-	return strings.Join(parts, " AND ")
+	return where
 }

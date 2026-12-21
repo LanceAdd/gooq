@@ -1,7 +1,6 @@
 package dsl
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/lanceadd/gooq"
@@ -43,31 +42,18 @@ func softDeleteValue(localType gooq.LocalType) (any, bool) {
 	}
 }
 
-// softDeleteSQL 渲染一张实表的软删谓词。派生表、已显式接管的表返回空字符串。
-// 不支持的列类型记入渲染错误，不生成 SQL。
-func (b *SelectBuilder) softDeleteSQL(rc *gooq.RenderContext, table gooq.Table) string {
+// softDeleteExpr 返回一张实表的软删谓词。派生表、已显式接管的表返回 nil。
+func (b *SelectBuilder) softDeleteExpr(table gooq.Table) gooq.Expression {
 	if b.unscoped || table == nil || table.Meta() == nil {
-		return ""
+		return nil
 	}
 	meta := table.Meta().SoftDeleteField()
 	if meta == nil {
-		return ""
+		return nil
 	}
 	base := gooq.TableBaseOf(table)
 	if base != nil && b.softReferenced(base, meta.ColumnName) {
-		return ""
+		return nil
 	}
-	column := table.Field(meta.ColumnName).Render(rc)
-	switch meta.LocalType {
-	case gooq.LocalTypeDate, gooq.LocalTypeTime, gooq.LocalTypeDatetime:
-		return column + " IS NULL"
-	case gooq.LocalTypeInt, gooq.LocalTypeUint, gooq.LocalTypeInt32, gooq.LocalTypeUint32,
-		gooq.LocalTypeInt64, gooq.LocalTypeUint64, gooq.LocalTypeBigInt:
-		return column + " = 0"
-	case gooq.LocalTypeBool:
-		return column + " = false"
-	default:
-		rc.Fail(fmt.Errorf("gooq: soft delete column %q has unsupported type %q", meta.ColumnName, meta.LocalType))
-		return ""
-	}
+	return softDeletePredicate{table: table, field: meta}
 }

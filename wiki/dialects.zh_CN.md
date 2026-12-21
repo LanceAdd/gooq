@@ -14,16 +14,12 @@
 ## 自定义方言
 
 - 自定义方言实现 `DialectSpec`，把实现值传给 `ToSql`（或从自定义 `db.Driver` 返回）。nil 或没有名字的方言实现报 `dialect is required`。
-- `DialectSpec` 只约束语句形状：分页、行锁、upsert、删除、多表 `UPDATE`（`RenderUpdate`）、存在性查询（`RenderExists`）。函数由各方言包作为普通函数导出，不在 `DialectSpec` 里：原生函数保留本库函数名（如 `DATE_FORMAT`、`TO_CHAR`、`STRFTIME`、`GROUP_CONCAT`、`STRING_AGG`、`LISTAGG`、`IFNULL`、`NVL`、`ROUND`），没有原生函数的日期加减 helper 按方言渲染 SQL。SQLite 的 upsert 使用 `ON CONFLICT`。
-- `ShareLock` 返回共享行锁子句，不支持时返回空字符串。返回空字符串且 `OmitLock` 不为 true 时，`LockInShareMode` 报错（SQLite 用 `OmitLock` 忽略行锁）。
+- `DialectSpec` 渲染结构化语句：`RenderSelect`、`RenderInsert`、`RenderUpdate`、`RenderDelete`、`RenderExists` 接收 `gooq` 包里的语句值（`SelectStatement`、`InsertStatement`、`UpdateStatement`、`DeleteStatement`、`UpsertClause`、`JoinClause`、`Assignment`、`Value`）。方言自己决定子句顺序、支持性校验和错误文案，并在渲染到哪个位置时就调 `rc.AddArg` 追加哪个参数。表达式通过 `Expression.Render(rc)` 渲染；表通过 `rc.RenderTable(table)` 渲染（实表处理 schema、分片物理名和别名；派生表 `*dsl.SelectBuilder` 渲染成 `(子查询) AS 别名`）；嵌套 SELECT 通过 `rc.RenderQuery(query)` 渲染，不带外层括号。`Where` 和连接 `On` 的元素已经是成形操作数：方言只渲染非空项并用 `AND` 连接，不再额外加括号。
+- `RenderExcluded` 渲染冲突更新里的 `Excluded(...)`；`CastType`、`Quote`、`Placeholder`、`QuoteLiteral` 分别处理类型、标识符、占位符和字符串字面量。函数由各方言包作为普通函数导出，不在 `DialectSpec` 里：原生函数保留本库函数名（如 `DATE_FORMAT`、`TO_CHAR`、`STRFTIME`、`GROUP_CONCAT`、`STRING_AGG`、`LISTAGG`、`IFNULL`、`NVL`、`ROUND`），没有原生函数的日期加减 helper 按方言渲染 SQL。SQLite 的 upsert 使用 `ON CONFLICT`。
 - 可选能力是 `gooq` 包里的接口，方言按需要实现：
-  - `gooq.UpdateJoinsBeforeSet`：`UPDATE` 把 `JOIN` 写在 `SET` 前面。调用方据此把位置参数排成 JOIN、SET、WHERE；编号占位符的方言不要实现。
   - `gooq.FoldIdent`：标识符比较不区分大小写；租户写校验会用到。
   - `gooq.UpsertConflictTarget`：upsert 使用显式冲突目标（`ON CONFLICT` 或 `MERGE`）。不实现或返回 false 就跳过租户冲突目标检查。
   - `gooq.ReleaseSavepoint`：数据库没有 `RELEASE SAVEPOINT` 时返回 false；嵌套事务提交会保留保存点，由外层事务释放。不实现按支持处理。
-  - `gooq.RenderRowLockWait`：渲染 `SKIP LOCKED` / `NOWAIT`；不实现时这两种子句在 `ToSql` 报错。
-  - `gooq.RejectLateralJoin`：返回 true 表示拒绝 `LATERAL` 连接。
-  - `gooq.InsertRenderer`：冲突动作无法接在 INSERT 后面时渲染整句（达梦用它写 MERGE）。
   - `gooq.TableLikeRenderer`：支持 `CreateTableLike`（`CREATE TABLE LIKE`）。
 - 表别名、列别名和函数别名都走 `Quote`。`numeric` / `decimal` 生成 `string`。PostgreSQL 数组按元素类型生成切片。
 

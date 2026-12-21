@@ -8,37 +8,10 @@ import (
 	"github.com/lanceadd/gooq/db"
 )
 
-type lockMode string
-
-const (
-	lockNone        lockMode = ""
-	lockForUpdate   lockMode = "FOR UPDATE"
-	lockInShareMode lockMode = "LOCK IN SHARE MODE"
-)
-
 type joinClause struct {
 	kind  gooq.JoinKind
 	table gooq.Table
 	on    []gooq.Expression
-}
-
-type setOp string
-
-const (
-	setUnionAll  setOp = "UNION ALL"
-	setUnion     setOp = "UNION"
-	setIntersect setOp = "INTERSECT"
-	setExcept    setOp = "EXCEPT"
-)
-
-type setOpClause struct {
-	op    setOp
-	query *SelectBuilder
-}
-
-type cteClause struct {
-	name  string
-	query *SelectBuilder
 }
 
 type SelectBuilder struct {
@@ -64,10 +37,10 @@ type SelectBuilder struct {
 	cacheOption   *CacheOption
 	pageCacheOpt  *CacheOption // count 与各页 data 同 key 同生命周期。
 	buildErr      error        // 构造期错误，ToSql 和执行时返回它。
-	lock          lockMode
+	lock          gooq.LockMode
 	lockWait      gooq.RowLockWait
-	setOps        []setOpClause
-	ctes          []cteClause
+	setOps        []gooq.SetOpClause
+	ctes          []gooq.CTEClause
 	recursive     bool     // CTE 递归（WITH RECURSIVE）。
 	executor      executor // 测试注入的执行器；正式执行由 DB(name)、显式事务和 ctx 中的事务决定。
 	explicitTx    *db.Tx   // Tx(tx) 指定的连接。nil 表示仍从 ctx 查找。
@@ -136,15 +109,15 @@ func (b *SelectBuilder) Clone() *SelectBuilder {
 	}
 	newB.setOps = slices.Clone(b.setOps)
 	for i := range newB.setOps {
-		if newB.setOps[i].query != nil {
-			newB.setOps[i].query = newB.setOps[i].query.Clone()
+		if sub, ok := newB.setOps[i].Query.(*SelectBuilder); ok {
+			newB.setOps[i].Query = sub.Clone()
 		}
 	}
 	newB.tenantIDs = slices.Clone(b.tenantIDs)
 	newB.ctes = slices.Clone(b.ctes)
 	for i := range newB.ctes {
-		if newB.ctes[i].query != nil {
-			newB.ctes[i].query = newB.ctes[i].query.Clone()
+		if sub, ok := newB.ctes[i].Query.(*SelectBuilder); ok {
+			newB.ctes[i].Query = sub.Clone()
 		}
 	}
 	if sub, ok := b.from.(*SelectBuilder); ok {
@@ -326,24 +299,24 @@ func (b *SelectBuilder) Slave() *SelectBuilder {
 }
 
 func (b *SelectBuilder) LockForUpdate() *SelectBuilder {
-	b.lock = lockForUpdate
+	b.lock = gooq.LockForUpdate
 	return b
 }
 
 func (b *SelectBuilder) LockInShareMode() *SelectBuilder {
-	b.lock = lockInShareMode
+	b.lock = gooq.LockInShareMode
 	return b
 }
 
 // SkipLocked 让行锁跳过已被锁住的行。必须先调用 LockForUpdate 或 LockInShareMode。
-// 后调用的等待策略覆盖先调用的。方言没有 RenderRowLockWait 时，ToSql 失败。
+// 后调用的等待策略覆盖先调用的。方言不支持等待策略时，ToSql 失败。
 func (b *SelectBuilder) SkipLocked() *SelectBuilder {
 	b.lockWait = gooq.RowLockSkipLocked
 	return b
 }
 
 // NoWait 让行锁遇到其他事务持有的锁时立刻失败。必须先调用 LockForUpdate 或 LockInShareMode。
-// 后调用的等待策略覆盖先调用的。方言没有 RenderRowLockWait 时，ToSql 失败。
+// 后调用的等待策略覆盖先调用的。方言不支持等待策略时，ToSql 失败。
 func (b *SelectBuilder) NoWait() *SelectBuilder {
 	b.lockWait = gooq.RowLockNoWait
 	return b
@@ -417,27 +390,27 @@ func (b *SelectBuilder) As(alias string) *SelectBuilder {
 }
 
 func (b *SelectBuilder) UnionAll(other *SelectBuilder) *SelectBuilder {
-	b.setOps = append(b.setOps, setOpClause{op: setUnionAll, query: other})
+	b.setOps = append(b.setOps, gooq.SetOpClause{Op: gooq.SetUnionAll, Query: other})
 	return b
 }
 
 func (b *SelectBuilder) Union(other *SelectBuilder) *SelectBuilder {
-	b.setOps = append(b.setOps, setOpClause{op: setUnion, query: other})
+	b.setOps = append(b.setOps, gooq.SetOpClause{Op: gooq.SetUnion, Query: other})
 	return b
 }
 
 func (b *SelectBuilder) Intersect(other *SelectBuilder) *SelectBuilder {
-	b.setOps = append(b.setOps, setOpClause{op: setIntersect, query: other})
+	b.setOps = append(b.setOps, gooq.SetOpClause{Op: gooq.SetIntersect, Query: other})
 	return b
 }
 
 func (b *SelectBuilder) Except(other *SelectBuilder) *SelectBuilder {
-	b.setOps = append(b.setOps, setOpClause{op: setExcept, query: other})
+	b.setOps = append(b.setOps, gooq.SetOpClause{Op: gooq.SetExcept, Query: other})
 	return b
 }
 
 func (b *SelectBuilder) With(name string, query *SelectBuilder) *SelectBuilder {
-	b.ctes = append(b.ctes, cteClause{name: name, query: query})
+	b.ctes = append(b.ctes, gooq.CTEClause{Name: name, Query: query})
 	return b
 }
 
