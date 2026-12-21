@@ -162,7 +162,7 @@ func (Spec) RollupWith() bool { return true }
 
 func (Spec) OmitLock() bool { return false }
 
-// RenderRowLockWait 渲染 SKIP LOCKED 或 NOWAIT。MySQL 家族的语句形状相同。
+// RenderRowLockWait 渲染 SKIP LOCKED 或 NOWAIT。
 func (Spec) RenderRowLockWait(wait gooq.RowLockWait) (string, error) {
 	return sqlgen.RenderRowLockWait(Dialect, wait)
 }

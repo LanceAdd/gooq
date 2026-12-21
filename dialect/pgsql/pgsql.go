@@ -48,7 +48,7 @@ func (Spec) CastType(localType gooq.LocalType) string {
 
 func (Spec) ShareLock() string { return "FOR SHARE" }
 
-// RenderRowLockWait 渲染 SKIP LOCKED 或 NOWAIT。GaussDB 嵌入本类型，沿用同一子句。
+// RenderRowLockWait 渲染 SKIP LOCKED 或 NOWAIT。
 func (Spec) RenderRowLockWait(wait gooq.RowLockWait) (string, error) {
 	return sqlgen.RenderRowLockWait(Dialect, wait)
 }
@@ -82,14 +82,9 @@ func (Spec) RenderExcluded(rc *gooq.RenderContext, column string) string {
 	return "EXCLUDED." + rc.Quote(column)
 }
 
-// GaussDB 嵌入本方法，错误里的方言名取渲染上下文。
-func (Spec) RenderDelete(rc *gooq.RenderContext, target string, joins []gooq.JoinRender, where string) (string, error) {
+func (Spec) RenderDelete(_ *gooq.RenderContext, target string, joins []gooq.JoinRender, where string) (string, error) {
 	if sqlgen.JoinsHaveOuter(joins) {
-		name := Dialect
-		if rc != nil && rc.Dialect() != "" {
-			name = rc.Dialect()
-		}
-		return "", fmt.Errorf("gooq: DELETE with an outer join is not supported by dialect %s", name)
+		return "", fmt.Errorf("gooq: DELETE with an outer join is not supported by dialect %s", Dialect)
 	}
 	if len(joins) == 0 {
 		return sqlgen.RenderDeleteFrom(target, where), nil
@@ -114,14 +109,9 @@ func (Spec) RenderDelete(rc *gooq.RenderContext, target string, joins []gooq.Joi
 
 func (Spec) QuoteLiteral(s string) string { return sqlgen.QuoteLiteralStandard(s) }
 
-// GaussDB 嵌入本方法，错误里的方言名取渲染上下文。
-func (Spec) RenderUpdate(rc *gooq.RenderContext, target, sets, where string, joins []gooq.JoinRender) (string, error) {
+func (Spec) RenderUpdate(_ *gooq.RenderContext, target, sets, where string, joins []gooq.JoinRender) (string, error) {
 	if sqlgen.JoinsHaveOuter(joins) {
-		name := Dialect
-		if rc != nil && rc.Dialect() != "" {
-			name = rc.Dialect()
-		}
-		return "", fmt.Errorf("gooq: UPDATE with an outer join is not supported by dialect %s", name)
+		return "", fmt.Errorf("gooq: UPDATE with an outer join is not supported by dialect %s", Dialect)
 	}
 	return sqlgen.RenderUpdateFrom(target, sets, where, joins), nil
 }
