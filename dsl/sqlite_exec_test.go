@@ -8,7 +8,8 @@ import (
 
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/db"
-	"github.com/lanceadd/gooq/fn"
+	"github.com/lanceadd/gooq/dialect/mysql"
+	"github.com/lanceadd/gooq/dialect/sqlite"
 
 	_ "github.com/lanceadd/gooq/drivers/sqlite"
 )
@@ -38,7 +39,7 @@ func TestSQLiteOffsetAndNowExecute(t *testing.T) {
 	if err != nil || got != 2 {
 		t.Fatalf("offset value %d %v", got, err)
 	}
-	sqlText, args, err := Select(fn.Now()).From(item).DB("sqlite-offset").ToSql(gooq.DialectSQLite)
+	sqlText, args, err := Select(sqlite.Now()).From(item).DB("sqlite-offset").ToSql(sqlite.Spec{})
 	if err != nil || !strings.Contains(sqlText, "CURRENT_TIMESTAMP") {
 		t.Fatalf("now sql %s %v", sqlText, err)
 	}
@@ -47,17 +48,13 @@ func TestSQLiteOffsetAndNowExecute(t *testing.T) {
 	if err != nil || now == "" {
 		t.Fatalf("now %#v %v", value, err)
 	}
-	sqlText, _, err = Select(fn.Median(id)).From(item).ToSql(gooq.DialectSQLite)
-	if err == nil || sqlText != "" {
-		t.Fatalf("median sql %q err %v", sqlText, err)
-	}
 }
 
 func TestGroupConcatOrderArgsStayOutOfSQLiteWhere(t *testing.T) {
-	sqlText, args, err := Select(fn.GroupConcat(fn.GroupConcatOptions{
+	sqlText, args, err := Select(sqlite.GroupConcat(sqlite.GroupConcatOptions{
 		Field:   testUser.Name,
 		OrderBy: []gooq.Expression{testUser.Name.Eq("a")},
-	})).From(testUser).Where(testUser.Id.Eq(int64(1))).ToSql(gooq.DialectSQLite)
+	})).From(testUser).Where(testUser.Id.Eq(int64(1))).ToSql(sqlite.Spec{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,10 +64,10 @@ func TestGroupConcatOrderArgsStayOutOfSQLiteWhere(t *testing.T) {
 	if len(args) != 1 || args[0] != int64(1) {
 		t.Fatalf("args %#v", args)
 	}
-	sqlText, args, err = Select(fn.GroupConcat(fn.GroupConcatOptions{
+	sqlText, args, err = Select(mysql.GroupConcat(mysql.GroupConcatOptions{
 		Field:   testUser.Name,
 		OrderBy: []gooq.Expression{testUser.Name.Eq("a")},
-	})).From(testUser).Where(testUser.Id.Eq(int64(1))).ToSql(gooq.DialectMySQL)
+	})).From(testUser).Where(testUser.Id.Eq(int64(1))).ToSql(mysql.Spec{})
 	if err != nil {
 		t.Fatal(err)
 	}

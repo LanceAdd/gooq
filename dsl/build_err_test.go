@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/lanceadd/gooq"
+	"github.com/lanceadd/gooq/dialect/mysql"
 )
 
 func TestBuildErrReachesSelectEntries(t *testing.T) {
@@ -12,7 +13,9 @@ func TestBuildErrReachesSelectEntries(t *testing.T) {
 	inner := Select(testUser.Id).From(bad.As("inner")).Limit(-1)
 	cases := []struct {
 		name  string
-		query interface{ ToSql(...gooq.Dialect) (string, []any, error) }
+		query interface {
+			ToSql(gooq.DialectSpec) (string, []any, error)
+		}
 	}{
 		{"derived", Select(testUser.Id).From(bad.As("t"))},
 		{"in", Select(testUser.Id).From(testUser).Where(testUser.Id.InExpr(bad))},
@@ -23,7 +26,7 @@ func TestBuildErrReachesSelectEntries(t *testing.T) {
 		{"nested", Select(testUser.Id).From(inner.As("outer"))},
 	}
 	for _, tc := range cases {
-		sqlText, _, err := tc.query.ToSql(gooq.DialectMySQL)
+		sqlText, _, err := tc.query.ToSql(mysql.Spec{})
 		if err == nil || sqlText != "" || !strings.Contains(err.Error(), "LIMIT") {
 			t.Fatalf("%s sql %q err %v", tc.name, sqlText, err)
 		}

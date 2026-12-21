@@ -15,8 +15,8 @@ import (
 
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/db"
+	sqlmysql "github.com/lanceadd/gooq/dialect/mysql"
 	"github.com/lanceadd/gooq/dsl"
-	"github.com/lanceadd/gooq/fn"
 )
 
 // liveRow 是批量 ValuesOf 用的最小写入记录。
@@ -370,7 +370,7 @@ func TestMySQL8Live(t *testing.T) {
 			Values(1, "a").Values(2, "b").
 			OnConflictKey(item.Field("id")).
 			DoUpdate(item.Field("name"), gooq.Excluded(item.Field("name"))).
-			ToSql(gooq.DialectMySQL)
+			ToSql(sqlmysql.Spec{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -402,7 +402,7 @@ func TestMySQL8Live(t *testing.T) {
 
 		// 无更新列的 upsert 构造错误在渲染期返回。
 		if _, _, err = dsl.Insert(item).Columns(item.Field("id"), item.Field("name")).
-			Values(1, "x").OnConflictKey(item.Field("id")).ToSql(gooq.DialectMySQL); err == nil {
+			Values(1, "x").OnConflictKey(item.Field("id")).ToSql(sqlmysql.Spec{}); err == nil {
 			t.Fatal("empty upsert rendered")
 		}
 	})
@@ -430,7 +430,7 @@ func TestMySQL8Live(t *testing.T) {
 		// 多表更新：MySQL 把 JOIN 写在 SET 前。
 		sqlText, args, err := dsl.Update(u).Set(u.Field("status"), "vip").
 			InnerJoin(f).On(gooq.Raw("1 = 1")).
-			ToSql(gooq.DialectMySQL)
+			ToSql(sqlmysql.Spec{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -451,7 +451,7 @@ func TestMySQL8Live(t *testing.T) {
 		// 外连接更新在 MySQL 保留 LEFT JOIN，并能执行。
 		sqlText, args, err = dsl.Update(u).Set(u.Field("status"), "left").
 			LeftJoin(f).On(f.Field("id").EqExpr(u.Field("id"))).
-			ToSql(gooq.DialectMySQL)
+			ToSql(sqlmysql.Spec{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -465,7 +465,7 @@ func TestMySQL8Live(t *testing.T) {
 		// 带连接的删除：DELETE target FROM ... JOIN。
 		target := note.As("u")
 		joined := flag.As("f")
-		sqlText, args, err = dsl.Delete(target).InnerJoin(joined).On(joined.Field("id").EqExpr(target.Field("id"))).ToSql(gooq.DialectMySQL)
+		sqlText, args, err = dsl.Delete(target).InnerJoin(joined).On(joined.Field("id").EqExpr(target.Field("id"))).ToSql(sqlmysql.Spec{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -484,7 +484,7 @@ func TestMySQL8Live(t *testing.T) {
 		}
 
 		// 软删表带外连接的删除：MySQL 走 UPDATE de ated_at，保留 LEFT JOIN。
-		if _, _, err = dsl.Delete(u).LeftJoin(f).On(f.Field("id").EqExpr(u.Field("id"))).ToSql(gooq.DialectMySQL); err != nil {
+		if _, _, err = dsl.Delete(u).LeftJoin(f).On(f.Field("id").EqExpr(u.Field("id"))).ToSql(sqlmysql.Spec{}); err != nil {
 			t.Fatalf("soft delete left join should render on mysql: %v", err)
 		}
 	})
@@ -692,15 +692,15 @@ func TestMySQL8Live(t *testing.T) {
 		words := newLiveTable("words", "id", "name", "score", "created_at")
 
 		queries := []gooq.Expression{
-			fn.IfNull(words.Field("name"), gooq.Str("unknown")),
-			fn.CurDate(),
-			fn.DateAdd(words.Field("created_at"), 1, "DAY"),
-			fn.DateDiff(words.Field("created_at"), fn.Now()),
-			fn.DateFormat(words.Field("created_at"), "%Y-%m-%d %H:%i:%s"),
-			fn.Round(words.Field("score"), 2),
-			fn.GroupConcat(fn.GroupConcatOptions{Field: words.Field("name"), Separator: "a'b"}),
-			fn.GroupConcat(fn.GroupConcatOptions{Field: words.Field("name"), Separator: `a\b`}),
-			fn.GroupConcat(fn.GroupConcatOptions{
+			sqlmysql.IfNull(words.Field("name"), gooq.Str("unknown")),
+			sqlmysql.CurDate(),
+			sqlmysql.DateAdd(words.Field("created_at"), 1, "DAY"),
+			sqlmysql.DateDiff(words.Field("created_at"), sqlmysql.Now()),
+			sqlmysql.DateFormat(words.Field("created_at"), "%Y-%m-%d %H:%i:%s"),
+			sqlmysql.Round(words.Field("score"), 2),
+			sqlmysql.GroupConcat(sqlmysql.GroupConcatOptions{Field: words.Field("name"), Separator: "a'b"}),
+			sqlmysql.GroupConcat(sqlmysql.GroupConcatOptions{Field: words.Field("name"), Separator: `a\b`}),
+			sqlmysql.GroupConcat(sqlmysql.GroupConcatOptions{
 				Field:     words.Field("name"),
 				Distinct:  true,
 				OrderBy:   []gooq.Expression{words.Field("name").Desc()},
@@ -708,7 +708,7 @@ func TestMySQL8Live(t *testing.T) {
 			}),
 		}
 		for _, expr := range queries {
-			sqlText, args, err := dsl.Select(expr).From(words).ToSql(gooq.DialectMySQL)
+			sqlText, args, err := dsl.Select(expr).From(words).ToSql(sqlmysql.Spec{})
 			if err != nil {
 				t.Fatal(err)
 			}

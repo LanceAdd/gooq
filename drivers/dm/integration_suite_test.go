@@ -14,8 +14,8 @@ import (
 
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/db"
+	sqldm "github.com/lanceadd/gooq/dialect/dm"
 	"github.com/lanceadd/gooq/dsl"
-	"github.com/lanceadd/gooq/fn"
 )
 
 // suiteRow 是批量 ValuesOf 用的最小写入记录。
@@ -285,16 +285,16 @@ func TestDMSuiteLive(t *testing.T) {
 		words := newSuiteTable("WORDS", "ID", "NAME", "SCORE", "CREATED_AT")
 
 		queries := []gooq.Expression{
-			fn.IfNull(words.Field("NAME"), gooq.Str("unknown")),
-			fn.CurDate(),
-			fn.DateAdd(words.Field("CREATED_AT"), 1, "DAY"),
-			fn.DateDiff(fn.Now(), words.Field("CREATED_AT")),
-			fn.DateFormat(words.Field("CREATED_AT"), "%Y-%m-%d"),
-			fn.Round(words.Field("SCORE"), 2),
-			fn.GroupConcat(fn.GroupConcatOptions{Field: words.Field("NAME"), Separator: "|"}),
+			sqldm.IfNull(words.Field("NAME"), gooq.Str("unknown")),
+			sqldm.CurDate(),
+			sqldm.DateAdd(words.Field("CREATED_AT"), 1, "DAY"),
+			sqldm.DateDiff(sqldm.Now(), words.Field("CREATED_AT")),
+			sqldm.DateFormat(words.Field("CREATED_AT"), "%Y-%m-%d"),
+			sqldm.Round(words.Field("SCORE"), 2),
+			sqldm.GroupConcat(sqldm.GroupConcatOptions{Field: words.Field("NAME"), Separator: "|"}),
 		}
 		for _, expr := range queries {
-			sqlText, args, err := dsl.Select(expr).From(words).ToSql(gooq.DialectDM)
+			sqlText, args, err := dsl.Select(expr).From(words).ToSql(sqldm.Spec{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -309,11 +309,11 @@ func TestDMSuiteLive(t *testing.T) {
 		y := newSuiteTable("BATCH", "ID", "NAME")
 		if _, _, err = dsl.Update(x).Set(x.Field("STATUS"), "vip").
 			LeftJoin(y).On(y.Field("ID").EqExpr(x.Field("ID"))).
-			ToSql(gooq.DialectDM); err == nil {
+			ToSql(sqldm.Spec{}); err == nil {
 			t.Fatal("outer join update rendered on dm")
 		}
 		if _, _, err = dsl.Delete(x).LeftJoin(y).On(y.Field("ID").EqExpr(x.Field("ID"))).
-			ToSql(gooq.DialectDM); err == nil {
+			ToSql(sqldm.Spec{}); err == nil {
 			t.Fatal("outer join delete rendered on dm")
 		}
 	})

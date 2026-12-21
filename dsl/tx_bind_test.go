@@ -9,6 +9,7 @@ import (
 
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/db"
+	"github.com/lanceadd/gooq/dialect/sqlite"
 
 	_ "github.com/lanceadd/gooq/drivers/sqlite"
 )
@@ -69,12 +70,12 @@ func TestExplicitTxBindsOpenDatabase(t *testing.T) {
 		t.Fatalf("registered=%d open=%d", registeredCount, openCount)
 	}
 
-	sqlText, _, err := Update(item).Set(name, "x").Tx(nil).ToSql(gooq.DialectSQLite)
+	sqlText, _, err := Update(item).Set(name, "x").Tx(nil).ToSql(sqlite.Spec{})
 	if err != nil || sqlText == "" {
 		t.Fatalf("Tx(nil) sql %q err %v", sqlText, err)
 	}
 	err = opened.Transaction(ctx, func(txctx context.Context, tx *db.Tx) error {
-		sqlText, _, err = Update(item).Set(name, "x").Tx(tx).DB("other").ToSql(gooq.DialectSQLite)
+		sqlText, _, err = Update(item).Set(name, "x").Tx(tx).DB("other").ToSql(sqlite.Spec{})
 		if err == nil || sqlText != "" || !strings.Contains(err.Error(), "does not match DB") {
 			return errors.New("ToSql accepted a mismatched group")
 		}

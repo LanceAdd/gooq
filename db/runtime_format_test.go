@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/lanceadd/gooq"
+	"github.com/lanceadd/gooq/dialect/mysql"
+	"github.com/lanceadd/gooq/dialect/pgsql"
 )
 
 func TestFormatSQL(t *testing.T) {
@@ -76,11 +78,6 @@ func TestFormatSQL(t *testing.T) {
 
 func TestFormatInlineSQL(t *testing.T) {
 	when := time.Date(2026, 10, 26, 14, 23, 9, 700277500, time.UTC)
-	mysql := gooq.LookupDialect(gooq.DialectMySQL)
-	pgsql := gooq.LookupDialect(gooq.DialectPgsql)
-	if mysql == nil || pgsql == nil {
-		t.Fatal("builtin dialects are not registered")
-	}
 	cases := []struct {
 		name  string
 		spec  gooq.DialectSpec
@@ -90,56 +87,56 @@ func TestFormatInlineSQL(t *testing.T) {
 	}{
 		{
 			name:  "mysql positional",
-			spec:  mysql,
+			spec:  mysql.Spec{},
 			query: "SELECT id FROM user WHERE id = ? AND name = ?",
 			args:  []any{int64(7), "ad'min"},
 			want:  "SELECT id FROM user WHERE id = 7 AND name = 'ad''min'",
 		},
 		{
 			name:  "mysql escapes backslash",
-			spec:  mysql,
+			spec:  mysql.Spec{},
 			query: "SELECT ?",
 			args:  []any{`a\b`},
 			want:  `SELECT 'a\\b'`,
 		},
 		{
 			name:  "pgsql numbered",
-			spec:  pgsql,
+			spec:  pgsql.Spec{},
 			query: `SELECT "id" FROM "user" WHERE "id" = $1 AND "created_at" = $2`,
 			args:  []any{int64(7), when},
 			want:  `SELECT "id" FROM "user" WHERE "id" = 7 AND "created_at" = '2026-10-26T14:23:09.7002775Z'`,
 		},
 		{
 			name:  "pgsql repeated number",
-			spec:  pgsql,
+			spec:  pgsql.Spec{},
 			query: `SELECT $1, $1, $2`,
 			args:  []any{"x", int64(7)},
 			want:  `SELECT 'x', 'x', 7`,
 		},
 		{
 			name:  "pgsql json operator",
-			spec:  pgsql,
+			spec:  pgsql.Spec{},
 			query: `SELECT "id" FROM "doc" WHERE "data" ? 'key' AND "id" = $1`,
 			args:  []any{int64(7)},
 			want:  `SELECT "id" FROM "doc" WHERE "data" ? 'key' AND "id" = 7`,
 		},
 		{
 			name:  "pgsql missing arg keeps placeholder",
-			spec:  pgsql,
+			spec:  pgsql.Spec{},
 			query: `SELECT $1, $2`,
 			args:  []any{int64(7)},
 			want:  `SELECT 7, $2`,
 		},
 		{
 			name:  "null bytes bool",
-			spec:  pgsql,
+			spec:  pgsql.Spec{},
 			query: `SELECT $1, $2, $3, $4`,
 			args:  []any{nil, []byte{0x01, 0x02}, true, false},
 			want:  `SELECT NULL, <2 bytes> 0x0102, TRUE, FALSE`,
 		},
 		{
 			name:  "no args",
-			spec:  pgsql,
+			spec:  pgsql.Spec{},
 			query: "SELECT 1",
 			want:  "SELECT 1",
 		},

@@ -3,17 +3,16 @@ package db
 import (
 	"testing"
 
-	"github.com/lanceadd/gooq"
+	"github.com/lanceadd/gooq/dialect/dm"
+	"github.com/lanceadd/gooq/dialect/mysql"
+	"github.com/lanceadd/gooq/dialect/sqlite"
 )
 
 func TestReleaseSavepointCapability(t *testing.T) {
-	if supportsReleaseSavepoint(gooq.DialectDM) {
+	if supportsReleaseSavepoint(dm.Spec{}) {
 		t.Fatal("dm must not release savepoints")
 	}
-	if !supportsReleaseSavepoint(gooq.DialectMySQL) || !supportsReleaseSavepoint(gooq.DialectSQLite) {
-		t.Fatal("known dialects must release savepoints")
-	}
-	if !supportsReleaseSavepoint(gooq.Dialect("unregistered")) {
-		t.Fatal("unregistered dialect should default to release")
+	if !supportsReleaseSavepoint(mysql.Spec{}) || !supportsReleaseSavepoint(sqlite.Spec{}) {
+		t.Fatal("dialects without ReleaseSavepoint fall back to releasing")
 	}
 }

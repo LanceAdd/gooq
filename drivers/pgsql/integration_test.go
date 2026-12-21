@@ -14,8 +14,8 @@ import (
 
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/db"
+	sqlpgsql "github.com/lanceadd/gooq/dialect/pgsql"
 	"github.com/lanceadd/gooq/dsl"
-	"github.com/lanceadd/gooq/fn"
 )
 
 func TestPostgresLive(t *testing.T) {
@@ -313,7 +313,7 @@ func TestPostgresLive(t *testing.T) {
 			Values(1, "a").Values(2, "b").
 			OnConflictKey(item.Field("id")).
 			DoUpdate(item.Field("name"), gooq.Excluded(item.Field("name"))).
-			ToSql(gooq.DialectPgsql)
+			ToSql(sqlpgsql.Spec{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -339,7 +339,7 @@ func TestPostgresLive(t *testing.T) {
 		f := flag.As("f")
 		sqlText, args, err = dsl.Update(u).Set(u.Field("status"), "vip").
 			InnerJoin(f).On(gooq.Raw("1 = 1")).
-			ToSql(gooq.DialectPgsql)
+			ToSql(sqlpgsql.Spec{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -351,7 +351,7 @@ func TestPostgresLive(t *testing.T) {
 		}
 		if _, _, err = dsl.Update(u).Set(u.Field("status"), "vip").
 			LeftJoin(r).On(r.Field("id").EqExpr(u.Field("id"))).
-			ToSql(gooq.DialectPgsql); err == nil {
+			ToSql(sqlpgsql.Spec{}); err == nil {
 			t.Fatal("outer join update rendered")
 		}
 		var statuses []string
@@ -364,7 +364,7 @@ func TestPostgresLive(t *testing.T) {
 
 		note := newLiveTable("note", "id")
 		nu := note.As("u")
-		sqlText, args, err = dsl.Delete(nu).Where(nu.Field("id").Eq(2)).ToSql(gooq.DialectPgsql)
+		sqlText, args, err = dsl.Delete(nu).Where(nu.Field("id").Eq(2)).ToSql(sqlpgsql.Spec{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -377,7 +377,7 @@ func TestPostgresLive(t *testing.T) {
 
 		target := note.As("u")
 		joined := flag.As("f")
-		sqlText, args, err = dsl.Delete(target).InnerJoin(joined).On(joined.Field("id").EqExpr(target.Field("id"))).ToSql(gooq.DialectPgsql)
+		sqlText, args, err = dsl.Delete(target).InnerJoin(joined).On(joined.Field("id").EqExpr(target.Field("id"))).ToSql(sqlpgsql.Spec{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -388,17 +388,17 @@ func TestPostgresLive(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if _, _, err = dsl.Delete(u).LeftJoin(r).On(r.Field("id").EqExpr(u.Field("id"))).ToSql(gooq.DialectPgsql); err == nil {
+		if _, _, err = dsl.Delete(u).LeftJoin(r).On(r.Field("id").EqExpr(u.Field("id"))).ToSql(sqlpgsql.Spec{}); err == nil {
 			t.Fatal("outer join soft delete rendered")
 		}
-		sqlText, args, err = dsl.Delete(u).Where(u.Field("id").Eq(1)).ToSql(gooq.DialectPgsql)
+		sqlText, args, err = dsl.Delete(u).Where(u.Field("id").Eq(1)).ToSql(sqlpgsql.Spec{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err = view.Exec(ctx, sqlText, args...); err != nil {
 			t.Fatal(err)
 		}
-		sqlText, args, err = dsl.Delete(u).Where(u.Field("id").Eq(2)).ToSql(gooq.DialectPgsql)
+		sqlText, args, err = dsl.Delete(u).Where(u.Field("id").Eq(2)).ToSql(sqlpgsql.Spec{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -476,16 +476,16 @@ func TestPostgresLive(t *testing.T) {
 		}
 		words := newLiveTable("words", "id", "name", "score", "created_at")
 		queries := []gooq.Expression{
-			fn.IfNull(words.Field("name"), gooq.Str("unknown")),
-			fn.CurDate(),
-			fn.DateAdd(words.Field("created_at"), 1, "DAY"),
-			fn.DateDiff(words.Field("created_at"), fn.Now()),
-			fn.Round(words.Field("score"), 2),
-			fn.GroupConcat(fn.GroupConcatOptions{Field: words.Field("name"), Separator: "a'b"}),
-			fn.GroupConcat(fn.GroupConcatOptions{Field: words.Field("name"), Separator: `a\b`}),
+			sqlpgsql.IfNull(words.Field("name"), gooq.Str("unknown")),
+			sqlpgsql.CurDate(),
+			sqlpgsql.DateAdd(words.Field("created_at"), 1, "DAY"),
+			sqlpgsql.DateDiff(words.Field("created_at"), sqlpgsql.Now()),
+			sqlpgsql.Round(words.Field("score"), 2),
+			sqlpgsql.GroupConcat(sqlpgsql.GroupConcatOptions{Field: words.Field("name"), Separator: "a'b"}),
+			sqlpgsql.GroupConcat(sqlpgsql.GroupConcatOptions{Field: words.Field("name"), Separator: `a\b`}),
 		}
 		for _, expr := range queries {
-			sqlText, args, err := dsl.Select(expr).From(words).ToSql(gooq.DialectPgsql)
+			sqlText, args, err := dsl.Select(expr).From(words).ToSql(sqlpgsql.Spec{})
 			if err != nil {
 				t.Fatal(err)
 			}

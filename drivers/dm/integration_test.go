@@ -13,6 +13,7 @@ import (
 
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/db"
+	sqldm "github.com/lanceadd/gooq/dialect/dm"
 	"github.com/lanceadd/gooq/dsl"
 )
 
@@ -93,15 +94,15 @@ CREATE TABLE GOOQ_DM_IT (
 		Values(2, "bea").
 		OnConflictKey(liveTable().Field("ID")).
 		DoUpdate(liveTable().Field("NAME"), "bea").
-		ToSql(gooq.DialectDM)
+		ToSql(sqldm.Spec{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err = database.Exec(ctx, sqlText, args...); err != nil {
 		t.Fatalf("merge %s: %v", sqlText, err)
 	}
-	if database.Dialect() != gooq.DialectDM {
-		t.Fatalf("dialect = %s", database.Dialect())
+	if database.Dialect().Name() != sqldm.Dialect {
+		t.Fatalf("dialect = %s", database.Dialect().Name())
 	}
 
 	const txTable = "GOOQ_DM_TX"

@@ -11,6 +11,7 @@ import (
 
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/db"
+	"github.com/lanceadd/gooq/dialect/mysql"
 	_ "github.com/lanceadd/gooq/drivers/sqlite"
 )
 
@@ -19,7 +20,7 @@ type fakeExecutor struct {
 	queries []string
 	allRows db.Result
 	lastSql string
-	dialect gooq.Dialect
+	dialect gooq.DialectSpec
 }
 
 type constResult int64
@@ -27,10 +28,7 @@ type constResult int64
 func (r constResult) LastInsertId() (int64, error) { return 0, nil }
 func (r constResult) RowsAffected() (int64, error) { return int64(r), nil }
 
-func (f *fakeExecutor) Dialect() gooq.Dialect {
-	if f.dialect == "" {
-		return gooq.DialectMySQL
-	}
+func (f *fakeExecutor) Dialect() gooq.DialectSpec {
 	return f.dialect
 }
 
@@ -76,7 +74,7 @@ func TestCellDestinationChecks(t *testing.T) {
 
 func TestExistsBuildErr(t *testing.T) {
 	gtest.C(t, func(t *gtest.T) {
-		fe := &fakeExecutor{}
+		fe := &fakeExecutor{dialect: mysql.Spec{}}
 		b := Select(testUser.Status).From(testUser).
 			GroupRollup(testUser.Status).
 			GroupCube(testUser.Status)

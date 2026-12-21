@@ -12,7 +12,8 @@ import (
 	"github.com/gogf/gf/v2/os/gfile"
 	"github.com/gogf/gf/v2/os/glog"
 
-	"github.com/lanceadd/gooq"
+	"github.com/lanceadd/gooq/dialect/mysql"
+	"github.com/lanceadd/gooq/dialect/pgsql"
 )
 
 func TestLoadConfigAndDryRun(t *testing.T) {
@@ -494,14 +495,14 @@ func TestPrepareAndSchema(t *testing.T) {
 	if len(database.Stats()) == 0 {
 		t.Fatal("expected pool stats")
 	}
-	sqlText, err := schemaSQL(gooq.DialectMySQL, "app")
+	sqlText, err := schemaSQL(mysql.Spec{}, "app")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if sqlText != "USE `app`" {
 		t.Fatalf("mysql schema sql %q", sqlText)
 	}
-	sqlText, err = schemaSQL(gooq.DialectPgsql, "app")
+	sqlText, err = schemaSQL(pgsql.Spec{}, "app")
 	if err != nil {
 		t.Fatal(err)
 	}

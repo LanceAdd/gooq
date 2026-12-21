@@ -10,7 +10,7 @@ import (
 	"github.com/gogf/gf/v2/container/gtype"
 	"github.com/gogf/gf/v2/os/glog"
 
-	"github.com/lanceadd/gooq"
+	"github.com/lanceadd/gooq/dialect/pgsql"
 )
 
 func newLogTestDatabase(format SQLFormat) (*DB, *bytes.Buffer) {
@@ -20,7 +20,7 @@ func newLogTestDatabase(format SQLFormat) (*DB, *bytes.Buffer) {
 	logger.SetLevel(glog.LEVEL_ALL)
 	return &DB{
 		group:     "test",
-		dialect:   gooq.DialectPgsql,
+		spec:      pgsql.Spec{},
 		debug:     gtype.NewBool(true),
 		sqlFormat: gtype.NewString(string(format)),
 		logger:    logger,

@@ -1,31 +1,38 @@
-package gooq
+package gooq_test
 
 import (
 	"strings"
 	"testing"
 
 	"github.com/gogf/gf/v2/test/gtest"
+
+	"github.com/lanceadd/gooq"
+	"github.com/lanceadd/gooq/dialect/dm"
+	"github.com/lanceadd/gooq/dialect/gaussdb"
+	"github.com/lanceadd/gooq/dialect/mariadb"
+	"github.com/lanceadd/gooq/dialect/mysql"
+	"github.com/lanceadd/gooq/dialect/oceanbase"
+	"github.com/lanceadd/gooq/dialect/pgsql"
+	"github.com/lanceadd/gooq/dialect/sqlite"
+	"github.com/lanceadd/gooq/dialect/tidb"
 )
 
 type bracketDialect struct {
-	MySQLDialect
+	mysql.Spec
 }
 
-func (bracketDialect) Name() Dialect { return "bracket" }
+func (bracketDialect) Name() gooq.Dialect { return "bracket" }
 
 func (bracketDialect) Quote(ident string) string { return "[" + ident + "]" }
 
 func TestDialectSpec_BuiltinAndOverride(t *testing.T) {
 	gtest.C(t, func(t *gtest.T) {
-		mysql, err := DialectSpecOf(DialectMySQL)
-		t.AssertNil(err)
-		t.Assert(mysql.Quote("user"), "`user`")
-		t.Assert(mysql.Placeholder(1), "?")
+		mysqlSpec := mysql.Spec{}
+		t.Assert(mysqlSpec.Quote("user"), "`user`")
+		t.Assert(mysqlSpec.Placeholder(1), "?")
 
-		sqlite, err := DialectSpecOf(DialectSQLite)
-		t.AssertNil(err)
-		rc := NewRenderContext(DialectSQLite)
-		sqlText, err := sqlite.RenderUpsert(rc, UpsertClause{
+		rc := gooq.NewRenderContext(sqlite.Spec{})
+		sqlText, err := sqlite.Spec{}.RenderUpsert(rc, gooq.UpsertClause{
 			ConflictCols: []string{"id"},
 			Updates:      map[string]any{"name": "x"},
 		})
@@ -33,58 +40,44 @@ func TestDialectSpec_BuiltinAndOverride(t *testing.T) {
 		t.Assert(strings.Contains(sqlText, "ON CONFLICT"), true)
 		t.Assert(strings.Contains(sqlText, "ON DUPLICATE KEY"), false)
 
-		_, err = DialectSpecOf("missing")
-		t.AssertNE(err, nil)
+		t.Assert(mysqlSpec.RenderExists(nil, "SELECT 1"), "SELECT EXISTS (SELECT 1)")
+		t.Assert(dm.Spec{}.RenderExists(nil, "SELECT 1"), "SELECT COUNT(*) FROM (SELECT 1) WHERE ROWNUM = 1")
 
-		t.Assert(mysql.RenderExists(nil, "SELECT 1"), "SELECT EXISTS (SELECT 1)")
-		dm, err := DialectSpecOf(DialectDM)
-		t.AssertNil(err)
-		t.Assert(dm.RenderExists(nil, "SELECT 1"), "SELECT COUNT(*) FROM (SELECT 1) WHERE ROWNUM = 1")
-
-		RegisterDialect(bracketDialect{})
-		spec, err := DialectSpecOf("bracket")
-		t.AssertNil(err)
-		t.Assert(spec.Quote("user"), "[user]")
-		t.Assert(spec.InsertKeyword(true), "INSERT IGNORE")
+		var bracket gooq.DialectSpec = bracketDialect{}
+		t.Assert(bracket.Name(), gooq.Dialect("bracket"))
+		t.Assert(bracket.Quote("user"), "[user]")
+		t.Assert(bracket.InsertKeyword(true), "INSERT IGNORE")
 	})
 }
 
 func TestRenderCreateTableLike(t *testing.T) {
 	cases := []struct {
-		dialect Dialect
-		want    string
+		spec gooq.DialectSpec
+		want string
 	}{
-		{DialectMySQL, "CREATE TABLE IF NOT EXISTS `employee_3` LIKE `employee_1`"},
-		{DialectMariaDB, "CREATE TABLE IF NOT EXISTS `employee_3` LIKE `employee_1`"},
-		{DialectTiDB, "CREATE TABLE IF NOT EXISTS `employee_3` LIKE `employee_1`"},
-		{DialectOceanBase, "CREATE TABLE IF NOT EXISTS `employee_3` LIKE `employee_1`"},
-		{DialectPgsql, `CREATE TABLE IF NOT EXISTS "employee_3" (LIKE "employee_1" INCLUDING ALL)`},
-		{DialectGaussDB, `CREATE TABLE IF NOT EXISTS "employee_3" (LIKE "employee_1" INCLUDING ALL)`},
+		{mysql.Spec{}, "CREATE TABLE IF NOT EXISTS `employee_3` LIKE `employee_1`"},
+		{mariadb.Spec{}, "CREATE TABLE IF NOT EXISTS `employee_3` LIKE `employee_1`"},
+		{tidb.Spec{}, "CREATE TABLE IF NOT EXISTS `employee_3` LIKE `employee_1`"},
+		{oceanbase.Spec{}, "CREATE TABLE IF NOT EXISTS `employee_3` LIKE `employee_1`"},
+		{pgsql.Spec{}, `CREATE TABLE IF NOT EXISTS "employee_3" (LIKE "employee_1" INCLUDING ALL)`},
+		{gaussdb.Spec{}, `CREATE TABLE IF NOT EXISTS "employee_3" (LIKE "employee_1" INCLUDING ALL)`},
 	}
 	for _, c := range cases {
-		spec, err := DialectSpecOf(c.dialect)
-		if err != nil {
-			t.Fatal(err)
-		}
-		renderer, ok := spec.(TableLikeRenderer)
+		renderer, ok := c.spec.(gooq.TableLikeRenderer)
 		if !ok {
-			t.Fatalf("%s does not implement TableLikeRenderer", c.dialect)
+			t.Fatalf("%s does not implement TableLikeRenderer", c.spec.Name())
 		}
-		got, err := renderer.RenderCreateTableLike(NewRenderContext(c.dialect), "employee_1", "employee_3")
+		got, err := renderer.RenderCreateTableLike(gooq.NewRenderContext(c.spec), "employee_1", "employee_3")
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got != c.want {
-			t.Fatalf("%s: %s", c.dialect, got)
+			t.Fatalf("%s: %s", c.spec.Name(), got)
 		}
 	}
-	for _, d := range []Dialect{DialectSQLite, DialectDM} {
-		spec, err := DialectSpecOf(d)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, ok := spec.(TableLikeRenderer); ok {
-			t.Fatalf("%s should not support CREATE TABLE LIKE", d)
+	for _, spec := range []gooq.DialectSpec{sqlite.Spec{}, dm.Spec{}} {
+		if _, ok := spec.(gooq.TableLikeRenderer); ok {
+			t.Fatalf("%s should not support CREATE TABLE LIKE", spec.Name())
 		}
 	}
 }
@@ -92,23 +85,24 @@ func TestRenderCreateTableLike(t *testing.T) {
 func TestRenderExcluded(t *testing.T) {
 	gtest.C(t, func(t *gtest.T) {
 		cases := []struct {
-			dialect Dialect
-			want    string
+			spec gooq.DialectSpec
+			want string
 		}{
-			{DialectMySQL, "VALUES(`name`)"},
-			{DialectPgsql, `EXCLUDED."name"`},
-			{DialectSQLite, `EXCLUDED."name"`},
-			{DialectDM, `T2."NAME"`},
+			{mysql.Spec{}, "VALUES(`name`)"},
+			{pgsql.Spec{}, `EXCLUDED."name"`},
+			{sqlite.Spec{}, `EXCLUDED."name"`},
+			{dm.Spec{}, `T2."NAME"`},
 		}
 		for _, c := range cases {
-			rc := NewRenderContext(c.dialect)
-			sql := Excluded(testUser.Name).Render(rc)
+			rc := gooq.NewRenderContext(c.spec)
+			sql := gooq.Excluded(testUser.Name).Render(rc)
 			t.Assert(sql, c.want)
 			t.Assert(len(rc.Args()), 0)
 		}
-		rc := NewRenderContext("missing")
-		sql := Excluded(testUser.Name).Render(rc)
+		rc := gooq.NewRenderContext(nil)
+		sql := gooq.Excluded(testUser.Name).Render(rc)
 		t.Assert(sql, "")
 		t.Assert(len(rc.Args()), 0)
+		t.AssertNE(rc.Err(), nil)
 	})
 }

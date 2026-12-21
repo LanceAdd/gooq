@@ -14,8 +14,8 @@ import (
 
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/db"
+	sqlgaussdb "github.com/lanceadd/gooq/dialect/gaussdb"
 	"github.com/lanceadd/gooq/dsl"
-	"github.com/lanceadd/gooq/fn"
 )
 
 // gsRow 是批量 ValuesOf 用的最小写入记录。
@@ -247,7 +247,7 @@ func TestGaussDBLive(t *testing.T) {
 			Values(1, "a").
 			OnConflictKey(item.Field("id")).
 			DoUpdate(item.Field("name"), gooq.Excluded(item.Field("name"))).
-			ToSql(gooq.DialectGaussDB)
+			ToSql(sqlgaussdb.Spec{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -279,7 +279,7 @@ func TestGaussDBLive(t *testing.T) {
 
 		// DoNothing 在 GaussDB 上没有对应子句，渲染期返回错误。
 		if _, _, err = dsl.Insert(item).Columns(item.Field("id"), item.Field("name")).
-			Values(9, "x").DoNothing().ToSql(gooq.DialectGaussDB); err == nil {
+			Values(9, "x").DoNothing().ToSql(sqlgaussdb.Spec{}); err == nil {
 			t.Fatal("do nothing rendered on gaussdb")
 		}
 
@@ -385,15 +385,15 @@ func TestGaussDBLive(t *testing.T) {
 		words := newGSTable("gooq_it_words", "id", "name", "score", "created_at")
 
 		queries := []gooq.Expression{
-			fn.IfNull(words.Field("name"), gooq.Str("unknown")),
-			fn.CurDate(),
-			fn.DateDiff(words.Field("created_at"), fn.Now()),
-			fn.DateFormat(words.Field("created_at"), "%Y-%m-%d"),
-			fn.Round(words.Field("score"), 2),
-			fn.GroupConcat(fn.GroupConcatOptions{Field: words.Field("name"), Separator: "|"}),
+			sqlgaussdb.IfNull(words.Field("name"), gooq.Str("unknown")),
+			sqlgaussdb.CurDate(),
+			sqlgaussdb.DateDiff(words.Field("created_at"), sqlgaussdb.Now()),
+			sqlgaussdb.DateFormat(words.Field("created_at"), "%Y-%m-%d"),
+			sqlgaussdb.Round(words.Field("score"), 2),
+			sqlgaussdb.GroupConcat(sqlgaussdb.GroupConcatOptions{Field: words.Field("name"), Separator: "|"}),
 		}
 		for _, expr := range queries {
-			sqlText, args, err := dsl.Select(expr).From(words).ToSql(gooq.DialectGaussDB)
+			sqlText, args, err := dsl.Select(expr).From(words).ToSql(sqlgaussdb.Spec{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -402,8 +402,8 @@ func TestGaussDBLive(t *testing.T) {
 			}
 		}
 
-		sqlText, args, err := dsl.Select(fn.DateAdd(words.Field("created_at"), 1, "DAY")).
-			From(words).ToSql(gooq.DialectGaussDB)
+		sqlText, args, err := dsl.Select(sqlgaussdb.DateAdd(words.Field("created_at"), 1, "DAY")).
+			From(words).ToSql(sqlgaussdb.Spec{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -420,11 +420,11 @@ func TestGaussDBLive(t *testing.T) {
 		y := newGSTable("gooq_it_batch", "id", "name")
 		if _, _, err = dsl.Update(x).Set(x.Field("name"), "vip").
 			LeftJoin(y).On(y.Field("id").EqExpr(x.Field("id"))).
-			ToSql(gooq.DialectGaussDB); err == nil || !strings.Contains(err.Error(), "gaussdb") {
+			ToSql(sqlgaussdb.Spec{}); err == nil || !strings.Contains(err.Error(), "gaussdb") {
 			t.Fatalf("outer join update on gaussdb: %v", err)
 		}
 		if _, _, err = dsl.Delete(x).LeftJoin(y).On(y.Field("id").EqExpr(x.Field("id"))).
-			ToSql(gooq.DialectGaussDB); err == nil || !strings.Contains(err.Error(), "gaussdb") {
+			ToSql(sqlgaussdb.Spec{}); err == nil || !strings.Contains(err.Error(), "gaussdb") {
 			t.Fatalf("outer join delete on gaussdb: %v", err)
 		}
 	})

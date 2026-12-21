@@ -15,26 +15,27 @@ import (
 
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/db"
+	"github.com/lanceadd/gooq/dialect/mysql"
+	"github.com/lanceadd/gooq/dialect/sqlite"
 	_ "github.com/lanceadd/gooq/drivers/sqlite"
-	"github.com/lanceadd/gooq/fn"
 )
 
 func TestRowExecutesSingleRowSQL(t *testing.T) {
-	fe := &fakeExecutor{}
+	fe := &fakeExecutor{dialect: mysql.Spec{}}
 	b := Select(testUser.Id).From(testUser).Offset(4)
 	b.executor = fe
 	record, err := b.Row(context.Background())
 	if err != nil || record != nil {
 		t.Fatalf("row=%v err=%v", record, err)
 	}
-	want, _, err := Select(testUser.Id).From(testUser).Offset(4).oneRowSQL(gooq.DialectMySQL)
+	want, _, err := Select(testUser.Id).From(testUser).Offset(4).oneRowSQL(mysql.Spec{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if fe.lastSql != want {
 		t.Fatalf("executed %s", fe.lastSql)
 	}
-	unchanged, _, err := b.ToSql(gooq.DialectMySQL)
+	unchanged, _, err := b.ToSql(mysql.Spec{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +137,7 @@ CREATE TABLE user (
 	if err = query.Value(ctx, &name); err != nil || name != "ann" {
 		t.Fatalf("value %q err=%v", name, err)
 	}
-	plain, _, err := query.ToSql(gooq.DialectSQLite)
+	plain, _, err := query.ToSql(sqlite.Spec{})
 	if err != nil || strings.Contains(plain, "LIMIT") {
 		t.Fatalf("builder changed: %s err=%v", plain, err)
 	}
@@ -206,14 +207,14 @@ CREATE TABLE user (
 		t.Fatalf("missing exists %v err=%v", found, err)
 	}
 
-	grouped := Select(testUser.Age).From(testUser).Group(testUser.Age).Having(gooq.Gt(fn.Count(testUser.Id), 1)).DB(group)
+	grouped := Select(testUser.Age).From(testUser).Group(testUser.Age).Having(gooq.Gt(sqlite.Count(testUser.Id), 1)).DB(group)
 	if counted, err = grouped.Count(ctx); err != nil || counted != 1 {
 		t.Fatalf("group count %d err=%v", counted, err)
 	}
 	if found, err = grouped.Exists(ctx); err != nil || !found {
 		t.Fatalf("group exists %v err=%v", found, err)
 	}
-	emptyGroup := Select(testUser.Age).From(testUser).Where(testUser.Age.Eq(30)).Group(testUser.Age).Having(gooq.Gt(fn.Count(testUser.Id), 1)).DB(group)
+	emptyGroup := Select(testUser.Age).From(testUser).Where(testUser.Age.Eq(30)).Group(testUser.Age).Having(gooq.Gt(sqlite.Count(testUser.Id), 1)).DB(group)
 	if counted, err = emptyGroup.Count(ctx); err != nil || counted != 0 {
 		t.Fatalf("empty group count %d err=%v", counted, err)
 	}
@@ -242,7 +243,7 @@ CREATE TABLE user (
 	SetCacheAdapter(cache)
 	t.Cleanup(func() { SetCacheAdapter(previous) })
 	cached := Select(testUser.Name).From(testUser).Where(testUser.Id.Eq(1)).DB(group).Cache(CacheOption{Duration: time.Minute})
-	limited, args, err := cached.oneRowSQL(gooq.DialectSQLite)
+	limited, args, err := cached.oneRowSQL(sqlite.Spec{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +251,7 @@ CREATE TABLE user (
 	if err != nil {
 		t.Fatal(err)
 	}
-	plain, plainArgs, err := cached.ToSql(gooq.DialectSQLite)
+	plain, plainArgs, err := cached.ToSql(sqlite.Spec{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -616,7 +617,7 @@ CREATE TABLE user (
 
 func mustCacheKey(t *testing.T, b *SelectBuilder, kind string) string {
 	t.Helper()
-	sql, args, err := b.oneRowSQL(gooq.DialectSQLite)
+	sql, args, err := b.oneRowSQL(sqlite.Spec{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/db"
+	sqloceanbase "github.com/lanceadd/gooq/dialect/oceanbase"
 )
 
 func TestOceanBaseLive(t *testing.T) {
@@ -76,8 +77,8 @@ CREATE TABLE gooq_ob_it (
 	if columns[1].LocalType != gooq.LocalTypeString || columns[2].LocalType != gooq.LocalTypeDatetime {
 		t.Fatalf("types = %+v", columns)
 	}
-	if database.Dialect() != gooq.DialectOceanBase {
-		t.Fatalf("dialect = %s", database.Dialect())
+	if database.Dialect().Name() != sqloceanbase.Dialect {
+		t.Fatalf("dialect = %s", database.Dialect().Name())
 	}
 
 	t.Run("transaction", func(t *testing.T) {

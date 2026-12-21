@@ -9,6 +9,8 @@ import (
 	"github.com/gogf/gf/v2/test/gtest"
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/db"
+	"github.com/lanceadd/gooq/dialect/mysql"
+	"github.com/lanceadd/gooq/dialect/pgsql"
 )
 
 // cacheTestUser 是缓存 key 测试用最小表对象。
@@ -30,9 +32,9 @@ func TestDsl_CacheKey(t *testing.T) {
 
 		b1 := SelectFrom(cacheTestUser).Where(userLevel.Eq(1)).Cache(CacheOption{})
 		b2 := SelectFrom(cacheTestUser).Where(userLevel.Eq(2)).Cache(CacheOption{})
-		sql1, args1, err := b1.ToSql(gooq.DialectMySQL)
+		sql1, args1, err := b1.ToSql(mysql.Spec{})
 		t.AssertNil(err)
-		sql2, args2, err := b2.ToSql(gooq.DialectMySQL)
+		sql2, args2, err := b2.ToSql(mysql.Spec{})
 		t.AssertNil(err)
 		k1, err := b1.cacheKey("scan", sql1, args1)
 		t.AssertNil(err)
@@ -51,7 +53,7 @@ func TestDsl_CacheKey(t *testing.T) {
 		t.Assert(k1, k4) // 同参数同 SQL：key 相同（可命中）。
 
 		// 方言参与 key：MySQL 与 PG 渲染不同，key 不同。
-		sqlPg, argsPg, err := b1.ToSql(gooq.DialectPgsql)
+		sqlPg, argsPg, err := b1.ToSql(pgsql.Spec{})
 		t.AssertNil(err)
 		k5, err := b1.cacheKey("scan", sqlPg, argsPg)
 		t.AssertNil(err)
@@ -109,50 +111,50 @@ func TestDsl_CompositeCacheKey(t *testing.T) {
 		// 同一条件同一排序：不同页（LIMIT/OFFSET 差异）key 不同。
 		b1 := SelectFrom(cacheTestUser).Where(userLevel.Eq(1)).Order(userId.Desc()).Page(1, 10)
 		b2 := SelectFrom(cacheTestUser).Where(userLevel.Eq(1)).Order(userId.Desc()).Page(2, 10)
-		k1, err := b1.compositeCacheKey(gooq.DialectMySQL, "rows")
+		k1, err := b1.compositeCacheKey(mysql.Spec{}, "rows")
 		t.AssertNil(err)
-		k2, err := b2.compositeCacheKey(gooq.DialectMySQL, "rows")
+		k2, err := b2.compositeCacheKey(mysql.Spec{}, "rows")
 		t.AssertNil(err)
 		t.AssertNE(k1, k2)
 
 		// 不同参数：key 不同。
 		b3 := SelectFrom(cacheTestUser).Where(userLevel.Eq(2)).Order(userId.Desc()).Page(1, 10)
-		k3, err := b3.compositeCacheKey(gooq.DialectMySQL, "rows")
+		k3, err := b3.compositeCacheKey(mysql.Spec{}, "rows")
 		t.AssertNil(err)
 		t.AssertNE(k1, k3)
 
 		// 不同排序：key 不同。
 		b4 := SelectFrom(cacheTestUser).Where(userLevel.Eq(1)).Order(userName.Asc()).Page(1, 10)
-		k4, err := b4.compositeCacheKey(gooq.DialectMySQL, "rows")
+		k4, err := b4.compositeCacheKey(mysql.Spec{}, "rows")
 		t.AssertNil(err)
 		t.AssertNE(k1, k4)
 
 		// 不同选择列：key 不同。同一条查询重复计算则 key 相同。
 		b5 := Select(userId, userName).From(cacheTestUser).Where(userLevel.Eq(1)).Order(userId.Desc()).Page(1, 10)
-		k5, err := b5.compositeCacheKey(gooq.DialectMySQL, "rows")
+		k5, err := b5.compositeCacheKey(mysql.Spec{}, "rows")
 		t.AssertNil(err)
 		t.AssertNE(k1, k5)
 		b6 := Select(userId, userName).From(cacheTestUser).Where(userLevel.Eq(1)).Order(userId.Desc()).Page(1, 10)
-		k6, err := b6.compositeCacheKey(gooq.DialectMySQL, "rows")
+		k6, err := b6.compositeCacheKey(mysql.Spec{}, "rows")
 		t.AssertNil(err)
 		t.Assert(k5, k6)
 
 		// 方言改变 SQL 文本，key 不同。自定义 Name 优先。
-		kPg, err := b1.compositeCacheKey(gooq.DialectPgsql, "rows")
+		kPg, err := b1.compositeCacheKey(pgsql.Spec{}, "rows")
 		t.AssertNil(err)
 		t.AssertNE(k1, kPg)
 		named := SelectFrom(cacheTestUser).PageCache(CacheOption{Name: "page:users"})
-		kNamed, err := named.compositeCacheKey(gooq.DialectMySQL, "rows")
+		kNamed, err := named.compositeCacheKey(mysql.Spec{}, "rows")
 		t.AssertNil(err)
 		t.Assert(kNamed, "page:users")
 
-		kCol, err := b1.compositeCacheKey(gooq.DialectMySQL, "column")
+		kCol, err := b1.compositeCacheKey(mysql.Spec{}, "column")
 		t.AssertNil(err)
 		t.AssertNE(k1, kCol)
 		t.Assert(strings.HasPrefix(k1, "gooq:multi-query:default:rows:"), true)
 		t.Assert(strings.HasPrefix(kCol, "gooq:multi-query:default:column:"), true)
 		t.Assert(len(k1), len("gooq:multi-query:default:rows:")+64)
-		kOrders, err := SelectFrom(cacheTestUser).DB("orders").Order(userId.Desc()).Page(1, 10).compositeCacheKey(gooq.DialectMySQL, "rows")
+		kOrders, err := SelectFrom(cacheTestUser).DB("orders").Order(userId.Desc()).Page(1, 10).compositeCacheKey(mysql.Spec{}, "rows")
 		t.AssertNil(err)
 		t.AssertNE(kOrders, k1)
 		t.Assert(strings.HasPrefix(kOrders, "gooq:multi-query:orders:rows:"), true)

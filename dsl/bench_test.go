@@ -4,7 +4,8 @@ import (
 	"testing"
 
 	"github.com/lanceadd/gooq"
-	"github.com/lanceadd/gooq/fn"
+	"github.com/lanceadd/gooq/dialect/mysql"
+	"github.com/lanceadd/gooq/dialect/pgsql"
 )
 
 // 渲染分配基线：三档覆盖 基础 SELECT / 条件+JOIN+函数 / 批量 INSERT。
@@ -17,21 +18,21 @@ func BenchmarkSelect_Basic(b *testing.B) {
 			Where(testUser.Age.Gt(18)).
 			Order(testUser.Id.Desc()).
 			Limit(10).
-			ToSql(gooq.DialectMySQL)
+			ToSql(mysql.Spec{})
 	}
 }
 
 func BenchmarkSelect_Complex(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
-		_, _, _ = Select(testUser.Status, fn.Count(testUser.Id).As("cnt")).
+		_, _, _ = Select(testUser.Status, pgsql.Count(testUser.Id).As("cnt")).
 			From(testUser).
 			InnerJoin(testUserRole).On(testUserRole.UserId.EqExpr(testUser.Id)).
 			Where(testUser.Age.Gt(18)).Where(testUser.Name.Like("j%")).
 			Group(testUser.Status).
-			Having(gooq.Gt(fn.Count(testUser.Id), 2)).
+			Having(gooq.Gt(pgsql.Count(testUser.Id), 2)).
 			Order(testUser.Status.Asc()).
-			ToSql(gooq.DialectPgsql)
+			ToSql(pgsql.Spec{})
 	}
 }
 
@@ -41,6 +42,6 @@ func BenchmarkInsert_Batch(b *testing.B) {
 		_, _, _ = Insert(testUser).
 			Columns(testUser.Name, testUser.Age).
 			Values("a", 1).Values("b", 2).Values("c", 3).
-			ToSql(gooq.DialectMySQL)
+			ToSql(mysql.Spec{})
 	}
 }
