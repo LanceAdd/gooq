@@ -176,16 +176,6 @@ func PercentRank() *gooq.FuncExpr {
 	})
 }
 
-// GroupConcatOptions 是字符串聚合选项。
-type GroupConcatOptions struct {
-	// Field 是聚合字段（必填）。
-	Field gooq.Expression
-	// Separator 是分隔符（默认 ","）。
-	Separator string
-	// Distinct 是否去重。
-	Distinct bool
-}
-
 func Round(e gooq.Expression, decimals any) *gooq.FuncExpr {
 	return gooq.NewFunc(e, decimals).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
 		return fmt.Sprintf("ROUND(%s, %s)", argsSQL[0], argsSQL[1])
@@ -231,6 +221,16 @@ func Strftime(format string, field gooq.Expression) *gooq.FuncExpr {
 	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
 		return fmt.Sprintf("strftime(%s, %s)", sqlgen.QuoteLiteralStandard(format), argsSQL[0])
 	})
+}
+
+// GroupConcatOptions 是字符串聚合选项。
+type GroupConcatOptions struct {
+	// Field 是聚合字段（必填）。
+	Field gooq.Expression
+	// Separator 是分隔符（默认 ","）。
+	Separator string
+	// Distinct 是否去重。
+	Distinct bool
 }
 
 // GroupConcat 渲染 GROUP_CONCAT。DISTINCT 只能有一个参数；给了分隔符时渲染失败。

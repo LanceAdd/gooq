@@ -113,6 +113,11 @@ func (Spec) RenderDelete(_ *gooq.RenderContext, target string, joins []gooq.Join
 // NO_BACKSLASH_ESCAPES 打开时反斜杠是普通字符，这里仍会加倍，多写出一个反斜杠。
 func (Spec) QuoteLiteral(s string) string { return quoteLiteralMySQL(s) }
 
+func quoteLiteralMySQL(s string) string {
+	replacer := strings.NewReplacer(`\`, `\\`, `'`, `''`)
+	return "'" + replacer.Replace(s) + "'"
+}
+
 func deleteTargetAlias(target string) string {
 	const marker = " AS "
 	if index := strings.LastIndex(target, marker); index >= 0 {

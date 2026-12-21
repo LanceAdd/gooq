@@ -206,18 +206,6 @@ func PercentRank() *gooq.FuncExpr {
 	})
 }
 
-// GroupConcatOptions 是字符串聚合选项。
-type GroupConcatOptions struct {
-	// Field 是聚合字段（必填）。
-	Field gooq.Expression
-	// Separator 是分隔符（默认 ","）。
-	Separator string
-	// Distinct 是否去重。
-	Distinct bool
-	// OrderBy 是组内排序，表达式自带方向（Field.Asc() 等）。
-	OrderBy []gooq.Expression
-}
-
 func Round(e gooq.Expression, decimals any) *gooq.FuncExpr {
 	return gooq.NewFunc(e, decimals).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
 		return fmt.Sprintf("ROUND(%s, %s)", argsSQL[0], argsSQL[1])
@@ -265,6 +253,18 @@ func DateFormat(field gooq.Expression, format string) *gooq.FuncExpr {
 	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
 		return fmt.Sprintf("DATE_FORMAT(%s, %s)", argsSQL[0], quoteLiteralMySQL(format))
 	})
+}
+
+// GroupConcatOptions 是字符串聚合选项。
+type GroupConcatOptions struct {
+	// Field 是聚合字段（必填）。
+	Field gooq.Expression
+	// Separator 是分隔符（默认 ","）。
+	Separator string
+	// Distinct 是否去重。
+	Distinct bool
+	// OrderBy 是组内排序，表达式自带方向（Field.Asc() 等）。
+	OrderBy []gooq.Expression
 }
 
 func GroupConcat(options GroupConcatOptions) *gooq.FuncExpr {

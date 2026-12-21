@@ -260,18 +260,6 @@ func Mode(orderBy ...gooq.Expression) *gooq.FuncExpr {
 	)
 }
 
-// StringAggOptions 是字符串聚合选项。
-type StringAggOptions struct {
-	// Field 是聚合字段（必填）。
-	Field gooq.Expression
-	// Separator 是分隔符（默认 ","）。
-	Separator string
-	// Distinct 是否去重。
-	Distinct bool
-	// OrderBy 是组内排序，表达式自带方向（Field.Asc() 等）。
-	OrderBy []gooq.Expression
-}
-
 // Round 先转成 numeric，避免 round(double precision, integer)。
 func Round(e gooq.Expression, decimals any) *gooq.FuncExpr {
 	return gooq.NewFunc(e, decimals).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
@@ -315,6 +303,18 @@ func ToChar(field gooq.Expression, format string) *gooq.FuncExpr {
 	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
 		return fmt.Sprintf("TO_CHAR(%s, %s)", argsSQL[0], sqlgen.QuoteLiteralStandard(format))
 	})
+}
+
+// StringAggOptions 是字符串聚合选项。
+type StringAggOptions struct {
+	// Field 是聚合字段（必填）。
+	Field gooq.Expression
+	// Separator 是分隔符（默认 ","）。
+	Separator string
+	// Distinct 是否去重。
+	Distinct bool
+	// OrderBy 是组内排序，表达式自带方向（Field.Asc() 等）。
+	OrderBy []gooq.Expression
 }
 
 // StringAgg 渲染 STRING_AGG。DISTINCT 自 PostgreSQL 16 起可用。
