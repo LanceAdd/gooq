@@ -81,8 +81,8 @@ CREATE TABLE user (
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := db.Value(row, testUser.CreatedAt)
-	if err != nil || got.Format("2006-01-02 15:04:05") != "2026-10-10 08:30:00" {
+	var got time.Time
+	if err = db.Assign(&got, row["created_at"]); err != nil || got.Format("2006-01-02 15:04:05") != "2026-10-10 08:30:00" {
 		t.Fatalf("record value %s err=%v", got, err)
 	}
 	if db.Cell(row, "name").String() != "john" {

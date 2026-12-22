@@ -498,9 +498,9 @@ CREATE TABLE user (
 	if err != nil || row["name"] != "ann" {
 		t.Fatalf("row hit %#v err=%v", row, err)
 	}
-	id, err := db.Value(row, testUser.Id)
-	if err != nil || id != int64(1) {
-		t.Fatalf("row id %#v err=%v", id, err)
+	var id int64
+	if err = db.Assign(&id, row["id"]); err != nil || id != int64(1) {
+		t.Fatalf("row id %#v err=%v", row["id"], err)
 	}
 }
 

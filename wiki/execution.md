@@ -31,12 +31,6 @@ _, err = dsl.Update(User).Set(User.Status, "vip").Where(User.Id.Eq(1)).Exec(ctx)
 // Value and Column require exactly one column, including RETURNING. Row and Value add LIMIT 1 when Limit is absent, and return an error when Limit is greater than 1.
 total, err := dsl.SelectFrom(User).Where(User.Status.Eq("vip")).Count(ctx)
 exists, err := dsl.Select(User.Id).From(User).Where(User.Account.Eq("x")).Exists(ctx)
-
-// Typed row reads: the field type T is consumed at compile time.
-row, err := dsl.Select(User.Id, User.Name, User.Age).From(User).
-    Where(User.Name.Eq("john")).Row(ctx)
-id := db.Get(row, User.Id)      // int64
-name := db.Get(row, User.Name)  // string
 ```
 
 Execution binds `DB(name)` or the default configuration group and joins a transaction from ctx. See [Configuration and connections](configuration.md) and [Transactions](transactions.md).

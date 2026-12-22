@@ -164,14 +164,13 @@ func TestDsl_CompositeCacheKey(t *testing.T) {
 func TestCacheRecordKeepsLargeInt(t *testing.T) {
 	gtest.C(t, func(t *gtest.T) {
 		const id int64 = 9007199254740993
-		idField := gooq.NewField[int64]("user", "id")
 		codec := GetCacheCodec()
 		raw, err := codec.Marshal(db.Record{"id": id})
 		t.AssertNil(err)
 		var row db.Record
 		t.AssertNil(codec.UnmarshalRecord(raw, &row))
-		got, err := db.Value(row, idField)
-		t.AssertNil(err)
+		var got int64
+		t.AssertNil(db.Assign(&got, row["id"]))
 		t.Assert(got, id)
 
 		list, err := codec.Marshal(db.Result{{"id": id}})
@@ -179,8 +178,8 @@ func TestCacheRecordKeepsLargeInt(t *testing.T) {
 		var rows db.Result
 		t.AssertNil(codec.UnmarshalRecord(list, &rows))
 		t.Assert(len(rows), 1)
-		got, err = db.Value(rows[0], idField)
-		t.AssertNil(err)
+		got = 0
+		t.AssertNil(db.Assign(&got, rows[0]["id"]))
 		t.Assert(got, id)
 	})
 }

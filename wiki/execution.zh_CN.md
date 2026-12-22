@@ -30,12 +30,6 @@ _, err = dsl.Update(User).Set(User.Status, "vip").Where(User.Id.Eq(1)).Exec(ctx)
 // Value 和 Column 要求恰好一列，RETURNING 也一样。Row 和 Value 在没有 Limit 时补 LIMIT 1；Limit 大于 1 时返回错误。
 total, err := dsl.SelectFrom(User).Where(User.Status.Eq("vip")).Count(ctx)
 exists, err := dsl.Select(User.Id).From(User).Where(User.Account.Eq("x")).Exists(ctx)
-
-// 行级类型化读取：类型 T 在编译期被消费。
-row, err := dsl.Select(User.Id, User.Name, User.Age).From(User).
-    Where(User.Name.Eq("john")).Row(ctx)
-id := db.Get(row, User.Id)      // int64
-name := db.Get(row, User.Name)  // string
 ```
 
 执行时绑定 `DB(name)` 或默认配置组，并加入 ctx 里的事务。见 [配置与连接](configuration.zh_CN.md) 和 [事务](transactions.zh_CN.md)。

@@ -7,8 +7,6 @@ import (
 
 	"github.com/gogf/gf/v2/container/gvar"
 	"github.com/gogf/gf/v2/util/gconv"
-
-	"github.com/lanceadd/gooq"
 )
 
 // Record 是一行结果，按列名索引。
@@ -16,49 +14,6 @@ type Record map[string]any
 
 // Result 是保持顺序的行列表。
 type Result []Record
-
-// Get 从一行里读一个带类型的列。
-// 缺列、NULL 和转换失败都返回零值，包括 Value 会返回的错误。
-func Get[T any](record Record, field gooq.Field[T]) T {
-	value, err := Value(record, field)
-	if err != nil {
-		var zero T
-		return zero
-	}
-	return value
-}
-
-// Value 从一行里读一个带类型的列。
-// 缺列和 NULL 返回零值。转换失败是否返回错误与 Assign 相同。
-// gconv 覆盖的类型失败时返回零值和 nil，例如整数列读到 "not-a-number" 得到 0, nil。
-func Value[T any](record Record, field gooq.Field[T]) (T, error) {
-	var zero T
-	if record == nil {
-		return zero, nil
-	}
-	value, ok := record[field.ColumnName()]
-	if !ok {
-		return zero, nil
-	}
-	var out T
-	if err := Assign(&out, value); err != nil {
-		return zero, err
-	}
-	return out, nil
-}
-
-// ColumnOf 按结果顺序读出每一行的同一列。转换规则与 Value 相同。
-func ColumnOf[T any](result Result, field gooq.Field[T]) ([]T, error) {
-	out := make([]T, 0, len(result))
-	for _, row := range result {
-		value, err := Value(row, field)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, value)
-	}
-	return out, nil
-}
 
 // Cell 返回某一列的动态视图。
 // nil 记录、缺列和 NULL 都是 IsNil。
