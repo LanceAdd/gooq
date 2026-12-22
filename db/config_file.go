@@ -14,7 +14,6 @@ import (
 	"github.com/gogf/gf/v2/os/gcfg"
 	"github.com/gogf/gf/v2/os/glog"
 	"github.com/gogf/gf/v2/util/gconv"
-	"github.com/gogf/gf/v2/util/gvalid"
 )
 
 const runtimeConfigFileName = "gooq"
@@ -33,22 +32,21 @@ type fileConfig struct {
 	Database     []databaseGroup `json:"database"`
 }
 
-// loggerConfig 解析 level 和 sqlFormat。其余 logger 字段原样交给 glog.SetConfigWithMap。
+// loggerConfig 解析 sqlFormat。其余 logger 字段原样交给 glog.SetConfigWithMap。
 type loggerConfig struct {
-	Level     string `json:"level" v:"in:all,dev,develop,prod,product,debu,debug,info,noti,notice,warn,warning,erro,error,crit,critical"`
 	SQLFormat string `json:"sqlFormat"`
 }
 
 // databaseGroup 是一个配置组。Name 是 Instance 使用的组名。
 type databaseGroup struct {
 	Name      string           `json:"name"`
-	Endpoints []endpointConfig `json:"endpoints" v:"required"`
+	Endpoints []endpointConfig `json:"endpoints"`
 }
 
 // endpointConfig 是一个连接节点。字段名与配置文件一致，并兼容 GoFrame 的连接池字段名。
 type endpointConfig struct {
-	Link             string        `json:"link" v:"required"`
-	Role             string        `json:"role" v:"in:master,slave"`
+	Link             string        `json:"link"`
+	Role             string        `json:"role"`
 	Weight           int           `json:"weight"`
 	Debug            bool          `json:"debug"`
 	DryRun           bool          `json:"dryRun"`
@@ -133,8 +131,28 @@ func LoadConfig(ctx context.Context, source ...*gcfg.Config) error {
 	if err = normalizeDatabaseGroups(file.Database); err != nil {
 		return err
 	}
-	if err = gvalid.New().Ci().Data(file).Run(ctx); err != nil {
-		return fmt.Errorf("gooq: %w", err)
+	seen := make(map[string]bool, len(file.Database))
+	groupNodes := make([][]Config, len(file.Database))
+	for gi, group := range file.Database {
+		if seen[group.Name] {
+			return fmt.Errorf("gooq: database group %q is duplicated", group.Name)
+		}
+		seen[group.Name] = true
+		if len(group.Endpoints) == 0 {
+			return fmt.Errorf("gooq: database group %q has no endpoints", group.Name)
+		}
+		nodes := make([]Config, len(group.Endpoints))
+		for i, endpoint := range group.Endpoints {
+			nodes[i] = endpoint.toConfig()
+			if err = validateConfig(nodes[i]); err != nil {
+				return fmt.Errorf("gooq: database group %q endpoint %d: %w", group.Name, i, err)
+			}
+		}
+		groupNodes[gi] = nodes
+	}
+	chosen := strings.TrimSpace(file.DefaultGroup)
+	if chosen != "" && !seen[chosen] {
+		return fmt.Errorf("gooq: default group %q is not configured", chosen)
 	}
 	loggerCfg := loggerMap(value)
 	loggerPresent := loggerCfg != nil
@@ -151,22 +169,7 @@ func LoadConfig(ctx context.Context, source ...*gcfg.Config) error {
 			return err
 		}
 	}
-	chosen := strings.TrimSpace(file.DefaultGroup)
-	seen := make(map[string]bool, len(file.Database))
-	for _, group := range file.Database {
-		if seen[group.Name] {
-			return fmt.Errorf("gooq: database group %q is duplicated", group.Name)
-		}
-		seen[group.Name] = true
-	}
-	if chosen != "" && !seen[chosen] {
-		return fmt.Errorf("gooq: default group %q is not configured", chosen)
-	}
-	for _, group := range file.Database {
-		nodes := make([]Config, len(group.Endpoints))
-		for i, endpoint := range group.Endpoints {
-			nodes[i] = endpoint.toConfig()
-		}
+	for gi, group := range file.Database {
 		if groupConfigs.Contains(group.Name) {
 			if !loggerPresent {
 				continue
@@ -188,7 +191,7 @@ func LoadConfig(ctx context.Context, source ...*gcfg.Config) error {
 			database.SetSQLFormat(SQLFormat(loggerSQLFormat.Val()))
 			continue
 		}
-		if err = SetConfig(group.Name, nodes...); err != nil {
+		if err = SetConfig(group.Name, groupNodes[gi]...); err != nil {
 			return err
 		}
 		if len(loggerCfg) > 0 {
