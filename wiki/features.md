@@ -22,7 +22,7 @@
 - Reads: `Rows`, `Structs`, `Row`, `Value`, `Column`, `Count`, `Exists`, and counted page reads.
 - Connection groups, master/slave routing with weights, `DB(name)`, `Master()`, `Slave()`, and `Schema()`.
 - Transactions: context propagation, nested savepoints, seven propagation modes, and explicit `Tx(tx)`.
-- Debug SQL logging, dry run, prepared statements, and OpenTelemetry spans.
+- Debug SQL logging, dry run, and prepared statements.
 - Result mapping: ordered `Result`, column-keyed `Record`, typed cell helpers (`db.Get` / `db.Value` / `db.Assign`), `orm` tags, and `sql.Scanner` / `time.Time` cells.
 
 **Built-in policies**

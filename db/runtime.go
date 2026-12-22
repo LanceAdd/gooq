@@ -8,12 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gogf/gf/v2/net/gtrace"
 	"github.com/gogf/gf/v2/os/glog"
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/codes"
-	"go.opentelemetry.io/otel/trace"
 
 	"github.com/lanceadd/gooq"
 )
@@ -74,10 +69,8 @@ func (d *DB) observe(ctx context.Context, query string, args []any, fn func(cont
 		d.logSQL(ctx, query, args, 0, nil)
 		return nil
 	}
-	ctx, span := d.startSpan(ctx, query)
 	started := time.Now()
 	err := fn(ctx)
-	d.finishSpan(span, err, time.Since(started))
 	d.logSQL(ctx, query, args, time.Since(started), err)
 	return err
 }
@@ -230,28 +223,4 @@ func formatSQLLiteral(arg any, spec gooq.DialectSpec) string {
 	default:
 		return formatDefaultArg(value)
 	}
-}
-
-func (d *DB) startSpan(ctx context.Context, query string) (context.Context, trace.Span) {
-	if d == nil || gtrace.IsUsingDefaultProvider() {
-		return ctx, nil
-	}
-	tracer := otel.GetTracerProvider().Tracer("github.com/lanceadd/gooq/db")
-	ctx, span := tracer.Start(ctx, "db", trace.WithSpanKind(trace.SpanKindClient))
-	span.SetAttributes(
-		attribute.String("db.group", d.group),
-		attribute.String("db.statement", query),
-	)
-	return ctx, span
-}
-
-func (d *DB) finishSpan(span trace.Span, err error, cost time.Duration) {
-	if span == nil {
-		return
-	}
-	if err != nil {
-		span.SetStatus(codes.Error, err.Error())
-	}
-	span.SetAttributes(attribute.String("db.cost", cost.String()))
-	span.End()
 }

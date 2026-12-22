@@ -22,7 +22,7 @@
 - 读取：`Rows`、`Structs`、`Row`、`Value`、`Column`、`Count`、`Exists`、带计数的分页读取。
 - 配置组、主从路由与权重、`DB(name)`、`Master()`、`Slave()`、`Schema()`。
 - 事务：ctx 传播、嵌套保存点、七种传播行为、显式 `Tx(tx)`。
-- 调试 SQL 日志、dry run、预编译语句、OpenTelemetry span。
+- 调试 SQL 日志、dry run、预编译语句。
 - 结果映射：有序 `Result`、按列名索引的 `Record`、类型化单元格（`db.Get` / `db.Value` / `db.Assign`）、`orm` 标签、`sql.Scanner` / `time.Time` 单元格。
 
 **内置策略**
