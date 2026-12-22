@@ -1,258 +1,184 @@
 package mysql
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/internal/sqlgen"
 )
 
 func Count(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "COUNT(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("COUNT", field)
 }
 
 func CountDistinct(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(gooq.Distinct(field)).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "COUNT(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("COUNT", gooq.Distinct(field))
 }
 
 func Sum(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "SUM(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("SUM", field)
 }
 
 func Avg(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "AVG(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("AVG", field)
 }
 
 func Min(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "MIN(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("MIN", field)
 }
 
 func Max(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "MAX(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("MAX", field)
 }
 
 func AnyValue(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "ANY_VALUE(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("ANY_VALUE", field)
 }
 
 func BitAnd(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "BIT_AND(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("BIT_AND", field)
 }
 
 func BitOr(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "BIT_OR(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("BIT_OR", field)
 }
 
 func BitXor(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "BIT_XOR(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("BIT_XOR", field)
 }
 
 func JsonArrayAgg(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "JSON_ARRAYAGG(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("JSON_ARRAYAGG", field)
 }
 
 func JsonObjectAgg(key, value any) *gooq.FuncExpr {
-	return gooq.NewFunc(key, value).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "JSON_OBJECTAGG(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("JSON_OBJECTAGG", key, value)
 }
 
 func Grouping(field gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "GROUPING(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("GROUPING", field)
 }
 
 func Concat(args ...any) *gooq.FuncExpr {
-	return gooq.NewFunc(args...).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "CONCAT(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("CONCAT", args...)
 }
 
 func Substring(s any, start, length any) *gooq.FuncExpr {
-	return gooq.NewFunc(s, start, length).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "SUBSTRING(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("SUBSTRING", s, start, length)
 }
 
 func Upper(e gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(e).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "UPPER(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("UPPER", e)
 }
 
 func Lower(e gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(e).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "LOWER(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("LOWER", e)
 }
 
 func Trim(e gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(e).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "TRIM(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("TRIM", e)
 }
 
 func Replace(s, old, new any) *gooq.FuncExpr {
-	return gooq.NewFunc(s, old, new).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "REPLACE(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("REPLACE", s, old, new)
 }
 
 func Length(e gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(e).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "LENGTH(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("LENGTH", e)
 }
 
 func Abs(e gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(e).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "ABS(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("ABS", e)
 }
 
 func Ceil(e gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(e).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "CEIL(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("CEIL", e)
 }
 
 func Floor(e gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(e).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "FLOOR(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("FLOOR", e)
 }
 
 func Mod(a, b any) *gooq.FuncExpr {
-	return gooq.NewFunc(a, b).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "MOD(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("MOD", a, b)
 }
 
 func Coalesce(args ...any) *gooq.FuncExpr {
-	return gooq.NewFunc(args...).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "COALESCE(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("COALESCE", args...)
 }
 
 func Rank() *gooq.FuncExpr {
-	return gooq.NewFunc().RenderWith(func(_ *gooq.RenderContext, _ []string) string {
-		return "RANK()"
-	})
+	return gooq.Call("RANK")
 }
 
 func RowNumber() *gooq.FuncExpr {
-	return gooq.NewFunc().RenderWith(func(_ *gooq.RenderContext, _ []string) string {
-		return "ROW_NUMBER()"
-	})
+	return gooq.Call("ROW_NUMBER")
 }
 
 func DenseRank() *gooq.FuncExpr {
-	return gooq.NewFunc().RenderWith(func(_ *gooq.RenderContext, _ []string) string {
-		return "DENSE_RANK()"
-	})
+	return gooq.Call("DENSE_RANK")
 }
 
 func Ntile(n int) *gooq.FuncExpr {
-	return gooq.NewFunc(n).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "NTILE(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("NTILE", n)
 }
 
 func Lag(field gooq.Expression, offset, defaultValue any) *gooq.FuncExpr {
-	return gooq.NewFunc(field, offset, defaultValue).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "LAG(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("LAG", field, offset, defaultValue)
 }
 
 func Lead(field gooq.Expression, offset, defaultValue any) *gooq.FuncExpr {
-	return gooq.NewFunc(field, offset, defaultValue).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return "LEAD(" + strings.Join(argsSQL, ", ") + ")"
-	})
+	return gooq.Call("LEAD", field, offset, defaultValue)
 }
 
 func CumeDist() *gooq.FuncExpr {
-	return gooq.NewFunc().RenderWith(func(_ *gooq.RenderContext, _ []string) string {
-		return "CUME_DIST()"
-	})
+	return gooq.Call("CUME_DIST")
 }
 
 func PercentRank() *gooq.FuncExpr {
-	return gooq.NewFunc().RenderWith(func(_ *gooq.RenderContext, _ []string) string {
-		return "PERCENT_RANK()"
-	})
+	return gooq.Call("PERCENT_RANK")
 }
 
 func Round(e gooq.Expression, decimals any) *gooq.FuncExpr {
-	return gooq.NewFunc(e, decimals).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return fmt.Sprintf("ROUND(%s, %s)", argsSQL[0], argsSQL[1])
-	})
+	return gooq.Call("ROUND", e, decimals)
 }
 
 func IfNull(a, b gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(a, b).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return fmt.Sprintf("IFNULL(%s, %s)", argsSQL[0], argsSQL[1])
-	})
+	return gooq.Call("IFNULL", a, b)
 }
 
 // Now 渲染会话时区的日期时间。
 func Now() *gooq.FuncExpr {
-	return gooq.NewFunc().RenderWith(func(_ *gooq.RenderContext, _ []string) string {
-		return "NOW()"
-	})
+	return gooq.Call("NOW")
 }
 
 func CurDate() *gooq.FuncExpr {
-	return gooq.NewFunc().RenderWith(func(_ *gooq.RenderContext, _ []string) string {
-		return "CURDATE()"
-	})
+	return gooq.Call("CURDATE")
 }
 
 func DateAdd(date gooq.Expression, count any, unit string) *gooq.FuncExpr {
-	return gooq.NewFunc(date, count).RenderWith(func(rc *gooq.RenderContext, argsSQL []string) string {
-		canonical, err := sqlgen.CanonicalDateUnit(unit)
-		if err != nil {
-			rc.Fail(err)
-			return ""
-		}
-		return fmt.Sprintf("DATE_ADD(%s, INTERVAL %s %s)", argsSQL[0], argsSQL[1], canonical)
-	})
+	canonical, err := sqlgen.CanonicalDateUnit(unit)
+	if err != nil {
+		return gooq.InvalidFunc(err)
+	}
+	return gooq.NewCallParts(
+		gooq.CallText("DATE_ADD("),
+		gooq.CallOperand(date),
+		gooq.CallText(", INTERVAL "),
+		gooq.CallOperand(count),
+		gooq.CallText(" "+canonical+")"),
+	)
 }
 
 func DateDiff(a, b gooq.Expression) *gooq.FuncExpr {
-	return gooq.NewFunc(a, b).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return fmt.Sprintf("DATEDIFF(%s, %s)", argsSQL[0], argsSQL[1])
-	})
+	return gooq.Call("DATEDIFF", a, b)
 }
 
 // DateFormat 日期格式化，format 使用 MySQL 格式符（%Y-%m-%d 等）。
 func DateFormat(field gooq.Expression, format string) *gooq.FuncExpr {
-	return gooq.NewFunc(field).RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-		return fmt.Sprintf("DATE_FORMAT(%s, %s)", argsSQL[0], quoteLiteralMySQL(format))
-	})
+	return gooq.NewCallParts(
+		gooq.CallText("DATE_FORMAT("),
+		gooq.CallOperand(field),
+		gooq.CallText(", "+quoteLiteralMySQL(format)+")"),
+	)
 }
 
 // GroupConcatOptions 是字符串聚合选项。
@@ -268,22 +194,23 @@ type GroupConcatOptions struct {
 }
 
 func GroupConcat(options GroupConcatOptions) *gooq.FuncExpr {
-	return gooq.NewFunc(options.Field).RenderWith(func(rc *gooq.RenderContext, argsSQL []string) string {
-		distinct := ""
-		if options.Distinct {
-			distinct = "DISTINCT "
-		}
-		sqlStr := fmt.Sprintf("GROUP_CONCAT(%s%s", distinct, argsSQL[0])
-		if len(options.OrderBy) > 0 {
-			parts := make([]string, 0, len(options.OrderBy))
-			for _, item := range options.OrderBy {
-				parts = append(parts, rc.Render(item))
+	parts := []gooq.CallPart{gooq.CallText("GROUP_CONCAT(")}
+	if options.Distinct {
+		parts = append(parts, gooq.CallText("DISTINCT "))
+	}
+	parts = append(parts, gooq.CallOperand(options.Field))
+	if len(options.OrderBy) > 0 {
+		parts = append(parts, gooq.CallText(" ORDER BY "))
+		for i, item := range options.OrderBy {
+			if i > 0 {
+				parts = append(parts, gooq.CallText(", "))
 			}
-			sqlStr += " ORDER BY " + strings.Join(parts, ", ")
+			parts = append(parts, gooq.CallOperand(item))
 		}
-		if options.Separator != "" && options.Separator != "," {
-			sqlStr += " SEPARATOR " + quoteLiteralMySQL(options.Separator)
-		}
-		return sqlStr + ")"
-	})
+	}
+	if options.Separator != "" && options.Separator != "," {
+		parts = append(parts, gooq.CallText(" SEPARATOR "+quoteLiteralMySQL(options.Separator)))
+	}
+	parts = append(parts, gooq.CallText(")"))
+	return gooq.NewCallParts(parts...)
 }

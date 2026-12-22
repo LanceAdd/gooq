@@ -52,32 +52,9 @@ func (t *testUserTable) Clone() *testUserTable {
 	return newTestUserTable("")
 }
 
-// testFunc 是测试用的最小函数节点（渲染 NAME(field)）。
-type testFunc struct {
-	name  string
-	field gooq.Expression
-	alias string
-}
-
-func testCount(field gooq.Expression) *testFunc {
-	return &testFunc{name: "COUNT", field: field}
-}
-
-func (f *testFunc) As(alias string) *testFunc {
-	f.alias = alias
-	return f
-}
-
-func (f *testFunc) Render(rc *gooq.RenderContext) string {
-	sql := f.name + "(" + rc.Render(f.field) + ")"
-	if f.alias != "" {
-		sql += " AS " + rc.Quote(f.alias)
-	}
-	return sql
-}
-
-func (f *testFunc) SubExpressions() []gooq.Expression {
-	return []gooq.Expression{f.field}
+// testCount 是测试用的最小函数节点（渲染 COUNT(field)）。
+func testCount(field gooq.Expression) *gooq.FuncExpr {
+	return gooq.Call("COUNT", field)
 }
 
 type testRoleTable struct {

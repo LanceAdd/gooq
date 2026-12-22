@@ -592,12 +592,6 @@ func TestDsl_MissingDialect(t *testing.T) {
 		t.Assert(err.Error(), want)
 		t.Assert(sql, "")
 		t.Assert(args, nil)
-
-		rc := gooq.NewRenderContext(nil)
-		sql, args, err = Update(testUser).Set(testUser.Name, "a").renderUpdate(rc)
-		t.Assert(err.Error(), want)
-		t.Assert(sql, "")
-		t.Assert(args, nil)
 	})
 }
 

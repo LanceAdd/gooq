@@ -41,6 +41,7 @@ User.DeletedAt.IsNull()               // `user`.`deleted_at` IS NULL
 // Expression operands (column comparisons, subqueries, Raw) go through EqExpr.
 OrderItem.UserId.EqExpr(User.Id)      // `order_item`.`user_id` = `user`.`id`
 User.Id.InExpr(subquery)              // `user`.`id` IN (SELECT ...)
+User.Age.EqExpr(gooq.Subquery(sub))   // scalar subquery as an expression operand
 
 // A comparison is a Condition and can chain And / Or / Not. The chain is left-associative.
 User.Age.Gt(11).Or(User.Age.Lt(-1))
@@ -230,31 +231,28 @@ User.Age.Cast(gooq.LocalTypeString)             // CAST(`user`.`age` AS CHAR)（
 gooq.Raw("JSON_EXTRACT(data, ?)", "$.name")
 dsl.Select(User.Id).From(User).Where(gooq.Raw("age > ?", 18))
 
-// Custom functions: wrap each one in a reusable constructor; RenderWith supplies the SQL.
+// Custom functions: build SQL from explicit text and operand parts.
 func jsonExtract(field gooq.Expression, path string) *gooq.FuncExpr {
-    return gooq.NewFunc(field, gooq.Str(path)).
-        RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-            return "JSON_EXTRACT(" + argsSQL[0] + ", " + argsSQL[1] + ")"
-        })
+    return gooq.NewCallParts(
+        gooq.CallText("JSON_EXTRACT("),
+        gooq.CallOperand(field),
+        gooq.CallText(", "),
+        gooq.CallOperand(gooq.Str(path)),
+        gooq.CallText(")"),
+    )
 }
 
 dsl.Select(jsonExtract(User.Name, "$.key")).From(User)
 // SELECT JSON_EXTRACT(`user`.`name`, '$.key') FROM ...
 
-// Dialect-specific rendering uses the same constructor shape (instance-scoped, no global registry).
-// A FuncExpr without RenderWith fails at render time.
-func concatPipe(a, b gooq.Expression) *gooq.FuncExpr {
-    return gooq.NewFunc(a, b).
-        RenderWith(func(rc *gooq.RenderContext, argsSQL []string) string {
-            if rc.Dialect() == pgsql.Dialect {
-                return "(" + argsSQL[0] + " || " + argsSQL[1] + ")"
-            }
-            return "CONCAT(" + argsSQL[0] + ", " + argsSQL[1] + ")"
-        })
+// gooq.Call covers plain NAME(a, b) calls. A function node carries no dialect branch:
+// dialect-specific syntax belongs to the matching dialect package or the call site.
+func concatPair(a, b gooq.Expression) *gooq.FuncExpr {
+    return gooq.Call("CONCAT", a, b)
 }
 
-dsl.Select(concatPipe(User.Name, gooq.Str("-x"))).From(User)
-// A custom expression node implements gooq.Expression. Render returns SQL; arguments go through rc.AddArg.
+dsl.Select(concatPair(User.Name, gooq.Str("-x"))).From(User)
+// Constructor-time option errors return gooq.InvalidFunc(err); ToSql reports them before rendering.
 ```
 
 ## Row locks

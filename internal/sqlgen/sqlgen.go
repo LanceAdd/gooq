@@ -27,17 +27,6 @@ func RenderExprList(rc *gooq.RenderContext, exprs []gooq.Expression) string {
 	return strings.Join(parts, ", ")
 }
 
-// SameAggregateOrder 判断 ORDER BY 文本是否只引用了 field 本身（可带 ASC/DESC）。
-func SameAggregateOrder(field, order string) bool {
-	for part := range strings.SplitSeq(order, ",") {
-		part = strings.TrimSpace(part)
-		if part != field && part != field+" ASC" && part != field+" DESC" {
-			return false
-		}
-	}
-	return order != ""
-}
-
 func CanonicalDateUnit(unit string) (string, error) {
 	switch strings.ToUpper(strings.TrimSpace(unit)) {
 	case "YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND":

@@ -1,43 +1,18 @@
 package gooq
 
-import (
-	"fmt"
-	"slices"
-)
+import "fmt"
 
-// Expression 是表达式节点。渲染只返回 SQL，参数经 RenderContext.AddArg 累积。
+// Expression 是表达式节点。节点是根包内的数据，渲染与转换都由根包统一处理。
 type Expression interface {
-	Render(rc *RenderContext) string
+	isExpression()
 }
 
 // RenderContext 是一次渲染过程的方言与参数状态。
 type RenderContext struct {
-	spec           DialectSpec
-	args           []any
-	argIndex       int
-	err            error
-	queryHasShard  bool
-	queryShard     any
-	mainTable      *TableBase
-	shardNames     map[*TableBase]string
-	tenantHas      bool
-	tenantDisabled bool
-	tenantIDs      []any
-}
-
-// TenantState 是一层租户状态：无值、有值，或整棵子树禁用。
-type TenantState struct {
-	has      bool
-	disabled bool
-	ids      []any
-}
-
-// QueryShardState 是一次查询的分片渲染状态，供子查询进出时保存和恢复。
-type QueryShardState struct {
-	has   bool
-	value any
-	main  *TableBase
-	names map[*TableBase]string
+	spec     DialectSpec
+	args     []any
+	argIndex int
+	err      error
 }
 
 func NewRenderContext(spec DialectSpec) *RenderContext {
@@ -62,12 +37,6 @@ func (rc *RenderContext) Spec() DialectSpec {
 
 func (rc *RenderContext) Args() []any {
 	return rc.args
-}
-
-// SetArgs 替换已经累积的参数，不改下一个占位符编号。
-// 位置参数要排成和 SQL 里问号相同的顺序。RETURNING 继续往后追加。
-func (rc *RenderContext) SetArgs(args []any) {
-	rc.args = args
 }
 
 // Err 返回渲染期间记录的第一个错误。
@@ -111,119 +80,56 @@ func (rc *RenderContext) placeholder(n int) string {
 	return rc.spec.Placeholder(n)
 }
 
+// Render 渲染表达式节点。
 func (rc *RenderContext) Render(e Expression) string {
 	if e == nil {
 		return ""
 	}
-	return e.Render(rc)
+	return rc.renderExpr(e)
 }
 
 // RenderValue 渲染 SET/SELECT 位值：表达式渲染为 SQL 片段，普通值绑定为参数。
 func (rc *RenderContext) RenderValue(v any) string {
 	if e, ok := v.(Expression); ok && e != nil {
-		return e.Render(rc)
+		return rc.Render(e)
 	}
 	return rc.AddArg(v)
 }
 
-// RenderTable 渲染表引用。派生表走 Expression（带括号与别名），实表走 schema、分片物理名与别名。
-func (rc *RenderContext) RenderTable(t Table) string {
-	if t == nil {
+// RenderTable 渲染表引用。派生表渲染成 (子查询) AS 别名。
+func (rc *RenderContext) RenderTable(ref TableRef) string {
+	if ref.Query != nil {
+		sql := "(" + rc.RenderQuery(ref.Query) + ")"
+		if ref.Alias != "" {
+			sql += " AS " + rc.Quote(ref.Alias)
+		}
+		return sql
+	}
+	if ref.Name == "" && ref.Schema == "" && ref.Alias == "" {
 		return ""
 	}
-	if expr, ok := t.(Expression); ok {
-		return expr.Render(rc)
+	name := rc.Quote(ref.Name)
+	if ref.Schema != "" {
+		name = rc.Quote(ref.Schema) + "." + name
 	}
-	tableName := t.TableName()
-	schema := ""
-	if m := t.Meta(); m != nil {
-		tableName = ResolveTableName(rc, t, tableName)
-		schema = m.Schema
-	}
-	name := rc.Quote(tableName)
-	if schema != "" {
-		name = rc.Quote(schema) + "." + name
-	}
-	if alias := t.AliasName(); alias != "" {
-		name += " AS " + rc.Quote(alias)
+	if ref.Alias != "" {
+		name += " AS " + rc.Quote(ref.Alias)
 	}
 	return name
 }
 
 // RenderQuery 渲染嵌套 SELECT（不带外层括号）。
-func (rc *RenderContext) RenderQuery(q Query) string {
-	if q == nil {
+func (rc *RenderContext) RenderQuery(stmt *SelectStatement) string {
+	if stmt == nil {
 		return ""
 	}
-	return q.RenderQuery(rc)
-}
-
-// SwapQueryShard 换成这条查询自己的分片值，并换一块空的表名缓存。
-// 没调用 ShardBy 时 has 为 false，不沿用外层的值。
-func (rc *RenderContext) SwapQueryShard(has bool, value any) QueryShardState {
-	prev := QueryShardState{has: rc.queryHasShard, value: rc.queryShard, main: rc.mainTable, names: rc.shardNames}
-	rc.queryHasShard = has
-	rc.queryShard = value
-	rc.mainTable = nil
-	rc.shardNames = nil
-	return prev
-}
-
-func (rc *RenderContext) RestoreQueryShard(prev QueryShardState) {
-	rc.queryHasShard = prev.has
-	rc.queryShard = prev.value
-	rc.mainTable = prev.main
-	rc.shardNames = prev.names
-}
-
-// SetMainTable 指定当前查询的主表。查询上的 ShardBy 只作用于这张表。
-func (rc *RenderContext) SetMainTable(base *TableBase) {
-	rc.mainTable = base
-}
-
-// SetTenant 放入这次渲染一开始就有的租户值。分片切换不清这个值。
-// 只记“有值”，不重新打开被 UnTenant 关掉的范围。
-func (rc *RenderContext) SetTenant(ids []any) {
-	rc.tenantHas = true
-	rc.tenantIDs = slices.Clone(ids)
-}
-
-// PushTenant 用这一层的显式租户值盖住外层，并重新打开租户过滤。
-func (rc *RenderContext) PushTenant(ids []any) TenantState {
-	prev := rc.snapshotTenant()
-	rc.tenantHas = true
-	rc.tenantDisabled = false
-	rc.tenantIDs = slices.Clone(ids)
-	return prev
-}
-
-// PushTenantDisabled 关掉这一层以及里面还没自己打开的查询的租户过滤。
-func (rc *RenderContext) PushTenantDisabled() TenantState {
-	prev := rc.snapshotTenant()
-	rc.tenantDisabled = true
-	return prev
-}
-
-func (rc *RenderContext) snapshotTenant() TenantState {
-	return TenantState{has: rc.tenantHas, disabled: rc.tenantDisabled, ids: rc.tenantIDs}
-}
-
-// PopTenant 恢复压栈之前的租户状态。
-func (rc *RenderContext) PopTenant(prev TenantState) {
-	rc.tenantHas = prev.has
-	rc.tenantDisabled = prev.disabled
-	rc.tenantIDs = prev.ids
-}
-
-// TenantDisabled 表示这一层的租户过滤已关闭。
-func (rc *RenderContext) TenantDisabled() bool {
-	return rc.tenantDisabled
-}
-
-// TenantIDs 返回这次渲染上下文里的租户值。禁用时不交出外层留下的值。
-func (rc *RenderContext) TenantIDs() ([]any, bool) {
-	if rc.tenantDisabled || !rc.tenantHas {
-		return nil, false
+	if !rc.requireSpec() {
+		return ""
 	}
-	return rc.tenantIDs, true
+	sql, err := rc.spec.RenderSelect(rc, *stmt)
+	if err != nil {
+		rc.Fail(err)
+		return ""
+	}
+	return sql
 }

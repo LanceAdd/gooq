@@ -9,6 +9,15 @@ import (
 	"github.com/lanceadd/gooq/dialect/mysql"
 )
 
+type rawSelectQuery struct{}
+
+func (rawSelectQuery) BuildQuery(gooq.QueryScope) (gooq.QueryRef, error) {
+	return gooq.QueryRef{Statement: &gooq.SelectStatement{
+		Fields: []gooq.Expression{gooq.Raw("1")},
+		From:   gooq.TableRef{Name: "t"},
+	}}, nil
+}
+
 func TestConditionChain(t *testing.T) {
 	gtest.C(t, func(t *gtest.T) {
 		sql, args := renderExpr(mysql.Spec{}, testUser.Age.Gt(11).Or(testUser.Age.Lt(-1)))
@@ -46,8 +55,8 @@ func TestConditionChain(t *testing.T) {
 		t.Assert(sql, "((`user`.`age` + ?) > ? OR `user`.`age` < ?)")
 		t.AssertEQ(args, []any{1, 11, 0})
 
-		sql, args = renderExpr(mysql.Spec{}, gooq.Exists(gooq.Raw("(SELECT 1)")).And(testUser.Age.Gt(11)))
-		t.Assert(sql, "(EXISTS (SELECT 1) AND `user`.`age` > ?)")
+		sql, args = renderExpr(mysql.Spec{}, gooq.Exists(rawSelectQuery{}).And(testUser.Age.Gt(11)))
+		t.Assert(sql, "(EXISTS (SELECT 1 FROM `t`) AND `user`.`age` > ?)")
 		t.AssertEQ(args, []any{11})
 
 		base := testUser.Age.Gt(11)

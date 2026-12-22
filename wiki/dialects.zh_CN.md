@@ -14,7 +14,7 @@
 ## 自定义方言
 
 - 自定义方言实现 `DialectSpec`，把实现值传给 `ToSql`（或从自定义 `db.Driver` 返回）。nil 或没有名字的方言实现报 `dialect is required`。
-- `DialectSpec` 渲染结构化语句：`RenderSelect`、`RenderInsert`、`RenderUpdate`、`RenderDelete`、`RenderExists` 接收 `gooq` 包里的语句值（`SelectStatement`、`InsertStatement`、`UpdateStatement`、`DeleteStatement`、`UpsertClause`、`JoinClause`、`Assignment`、`Value`）。方言自己决定子句顺序、支持性校验和错误文案，并在渲染到哪个位置时就调 `rc.AddArg` 追加哪个参数。表达式通过 `Expression.Render(rc)` 渲染；表通过 `rc.RenderTable(table)` 渲染（实表处理 schema、分片物理名和别名；派生表 `*dsl.SelectBuilder` 渲染成 `(子查询) AS 别名`）；嵌套 SELECT 通过 `rc.RenderQuery(query)` 渲染，不带外层括号。`Where` 和连接 `On` 的元素已经是成形操作数：方言只渲染非空项并用 `AND` 连接，不再额外加括号。
+- `DialectSpec` 渲染结构化语句：`RenderSelect`、`RenderInsert`、`RenderUpdate`、`RenderDelete`、`RenderExists` 接收 `gooq` 包里的语句值（`SelectStatement`、`InsertStatement`、`UpdateStatement`、`DeleteStatement`、`UpsertClause`、`JoinClause`、`Assignment`、`Value`）。方言自己决定子句顺序、支持性校验和错误文案，并在渲染到哪个位置时就调 `rc.AddArg` 追加哪个参数。表达式是数据节点，通过 `rc.Render(expr)` 渲染；表引用是 `TableRef` 值，通过 `rc.RenderTable(ref)` 渲染（解析后的名字已带分片物理名、schema 和别名；派生表渲染成 `(子查询) AS 别名`）；嵌套 SELECT 是 `*SelectStatement` 值，通过 `rc.RenderQuery(stmt)` 渲染，不带外层括号。`Where` 和连接 `On` 的元素已经是成形操作数：方言只渲染非空项并用 `AND` 连接，不再额外加括号。`RenderContext` 只携带方言、参数和第一个渲染错误；租户作用域与分片物理名在 `dsl` 构建语句时算死。
 - `RenderExcluded` 渲染冲突更新里的 `Excluded(...)`；`CastType`、`Quote`、`Placeholder`、`QuoteLiteral` 分别处理类型、标识符、占位符和字符串字面量。函数由各方言包作为普通函数导出，不在 `DialectSpec` 里：原生函数保留本库函数名（如 `DATE_FORMAT`、`TO_CHAR`、`STRFTIME`、`GROUP_CONCAT`、`STRING_AGG`、`LISTAGG`、`IFNULL`、`NVL`、`ROUND`），没有原生函数的日期加减 helper 按方言渲染 SQL。SQLite 的 upsert 使用 `ON CONFLICT`。
 - 可选能力是 `gooq` 包里的接口，方言按需要实现：
   - `gooq.FoldIdent`：标识符比较不区分大小写；租户写校验会用到。

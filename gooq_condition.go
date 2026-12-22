@@ -1,10 +1,5 @@
 package gooq
 
-import (
-	"fmt"
-	"strings"
-)
-
 // Condition 是可以继续 AND / OR / NOT 的布尔表达式。它仍是 Expression，可直接传入 Where、On、Having。
 // 链式调用左结合：a.Or(b).And(c) 得到 ((a OR b) AND c)。要先组合右边时，把右边自己写成一组再传入。
 type Condition interface {
@@ -27,36 +22,7 @@ type groupCondition struct {
 	conditions []Expression
 }
 
-func (g *groupCondition) Render(rc *RenderContext) string {
-	parts := make([]string, 0, len(g.conditions))
-	for _, condition := range g.conditions {
-		if condition == nil {
-			continue
-		}
-		sql := rc.Render(condition)
-		if sql == "" {
-			continue
-		}
-		parts = append(parts, sql)
-	}
-	if len(parts) == 0 {
-		return ""
-	}
-	switch g.op {
-	case groupAnd:
-		return "(" + strings.Join(parts, " AND ") + ")"
-	case groupOr:
-		return "(" + strings.Join(parts, " OR ") + ")"
-	case groupNot:
-		return "(NOT " + parts[0] + ")"
-	default:
-		return ""
-	}
-}
-
-func (g *groupCondition) SubExpressions() []Expression {
-	return g.conditions
-}
+func (g *groupCondition) isExpression() {}
 
 func (g *groupCondition) And(parts ...Expression) Condition { return chain(groupAnd, g, parts...) }
 func (g *groupCondition) Or(parts ...Expression) Condition  { return chain(groupOr, g, parts...) }
@@ -90,11 +56,7 @@ type rawExpr struct {
 	args []any
 }
 
-func (r *rawExpr) Render(rc *RenderContext) string {
-	rc.args = append(rc.args, r.args...)
-	rc.argIndex += len(r.args)
-	return r.sql
-}
+func (r *rawExpr) isExpression() {}
 
 // Raw 原样拼出 SQL 并追加参数，不改写占位符。
 // MySQL / SQLite 写 ?。PostgreSQL 不会把 ? 改成 $n，片段里要自己写 $n，并和周围已渲染的序号对齐。
@@ -107,28 +69,18 @@ type existsCondition struct {
 	negate   bool
 }
 
-func (e *existsCondition) Render(rc *RenderContext) string {
-	subSQL := e.subquery.Render(rc)
-	if e.negate {
-		return "NOT EXISTS " + subSQL
-	}
-	return "EXISTS " + subSQL
-}
-
-func (e *existsCondition) SubExpressions() []Expression {
-	return []Expression{e.subquery}
-}
+func (e *existsCondition) isExpression() {}
 
 func (e *existsCondition) And(parts ...Expression) Condition { return chain(groupAnd, e, parts...) }
 func (e *existsCondition) Or(parts ...Expression) Condition  { return chain(groupOr, e, parts...) }
 func (e *existsCondition) Not() Condition                    { return negate(e) }
 
-func Exists(subquery Expression) Condition {
-	return &existsCondition{subquery: subquery}
+func Exists(subquery QueryBuilder) Condition {
+	return &existsCondition{subquery: Subquery(subquery)}
 }
 
-func NotExists(subquery Expression) Condition {
-	return &existsCondition{subquery: subquery, negate: true}
+func NotExists(subquery QueryBuilder) Condition {
+	return &existsCondition{subquery: Subquery(subquery), negate: true}
 }
 
 type exprCondition struct {
@@ -137,29 +89,7 @@ type exprCondition struct {
 	value any
 }
 
-func (c *exprCondition) Render(rc *RenderContext) string {
-	leftSQL := rc.Render(c.left)
-	switch c.op {
-	case opIsNull:
-		return leftSQL + " IS NULL"
-	case opIsNotNull:
-		return leftSQL + " IS NOT NULL"
-	default:
-		operator := string(c.op)
-		if expr, ok := c.value.(Expression); ok {
-			return fmt.Sprintf(`%s %s %s`, leftSQL, operator, rc.Render(expr))
-		}
-		return fmt.Sprintf(`%s %s %s`, leftSQL, operator, rc.AddArg(c.value))
-	}
-}
-
-func (c *exprCondition) SubExpressions() []Expression {
-	subs := []Expression{c.left}
-	if expr, ok := c.value.(Expression); ok {
-		subs = append(subs, expr)
-	}
-	return subs
-}
+func (c *exprCondition) isExpression() {}
 
 func (c *exprCondition) And(parts ...Expression) Condition { return chain(groupAnd, c, parts...) }
 func (c *exprCondition) Or(parts ...Expression) Condition  { return chain(groupOr, c, parts...) }
@@ -206,19 +136,7 @@ type wrappedCondition struct {
 	expr Expression
 }
 
-func (w *wrappedCondition) Render(rc *RenderContext) string {
-	if w == nil || w.expr == nil {
-		return ""
-	}
-	return rc.Render(w.expr)
-}
-
-func (w *wrappedCondition) SubExpressions() []Expression {
-	if w == nil || w.expr == nil {
-		return nil
-	}
-	return []Expression{w.expr}
-}
+func (w *wrappedCondition) isExpression() {}
 
 func (w *wrappedCondition) And(parts ...Expression) Condition { return chain(groupAnd, w, parts...) }
 func (w *wrappedCondition) Or(parts ...Expression) Condition  { return chain(groupOr, w, parts...) }

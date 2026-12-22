@@ -62,27 +62,23 @@ func (b *DMLBuilder) stampTenant(ctx context.Context) {
 	b.ctxTenant, b.hasCtxTenant = TenantFromContext(ctx)
 }
 
-// seedTenant 把执行路径记在构建器上的 ctx 值放进新建的渲染上下文。
-// 只记“有值”。这一层的 UnTenant 随后把整棵查询树标成禁用。
-func seedTenant(rc *gooq.RenderContext, hasCtx bool, id any) {
+// initialTenantScope 是顶层入口的初始租户状态。ctx 只由顶层入口放进来。
+func initialTenantScope(hasCtx bool, ctxTenant any) gooq.QueryScope {
 	if hasCtx {
-		rc.SetTenant([]any{id})
+		return gooq.QueryScope{TenantIDs: []any{ctxTenant}}
 	}
+	return gooq.QueryScope{}
 }
 
-// bindTenantLayer 按这一层的开关盖住外层。
-// UnTenant 禁用整棵子树；有显式值就压入并重新打开；都没有则继承。
-// ctx 只由顶层入口放进渲染上下文，子查询不读构建器上记下的值。
-func bindTenantLayer(rc *gooq.RenderContext, untenant, hasIDs bool, ids []any) func() {
+// effectiveTenantScope 按本层开关盖住外层：UnTenant 禁用整棵子树；有显式值就启用；都没有则继承。
+func effectiveTenantScope(inherited gooq.QueryScope, untenant, hasIDs bool, ids []any) gooq.QueryScope {
 	if untenant {
-		prev := rc.PushTenantDisabled()
-		return func() { rc.PopTenant(prev) }
+		return gooq.QueryScope{TenantDisabled: true}
 	}
-	if !hasIDs {
-		return func() {}
+	if hasIDs {
+		return gooq.QueryScope{TenantIDs: slices.Clone(ids)}
 	}
-	prev := rc.PushTenant(ids)
-	return func() { rc.PopTenant(prev) }
+	return inherited
 }
 
 func tenantMarked(table gooq.Table) bool {
@@ -100,9 +96,9 @@ func appendTenantName(names []string, table gooq.Table) []string {
 	return append(names, name)
 }
 
-func checkTenantJoins(rc *gooq.RenderContext, main gooq.Table, joins []*joinClause) {
-	if rc.TenantDisabled() {
-		return
+func checkTenantJoins(scope gooq.QueryScope, main gooq.Table, joins []*joinClause) error {
+	if scope.TenantDisabled {
+		return nil
 	}
 	names := appendTenantName(nil, main)
 	var blocked string
@@ -113,13 +109,41 @@ func checkTenantJoins(rc *gooq.RenderContext, main gooq.Table, joins []*joinClau
 		}
 	}
 	if len(names) == 0 || blocked == "" {
-		return
+		return nil
 	}
 	quoted := make([]string, len(names))
 	for i, name := range names {
 		quoted[i] = fmt.Sprintf("%q", name)
 	}
-	rc.Fail(fmt.Errorf(
+	return fmt.Errorf(
 		"gooq: %s is not supported in a query that touches tenant table %s; swap to LEFT JOIN or call UnTenant()",
-		blocked, strings.Join(quoted, ", ")))
+		blocked, strings.Join(quoted, ", "))
+}
+
+// buildTenantExpr 构造一张表的租户谓词。未标记或租户禁用时返回 nil。
+func buildTenantExpr(resolve *gooq.ResolveContext, scope gooq.QueryScope, table gooq.Table) (gooq.Expression, error) {
+	if table == nil || table.Meta() == nil {
+		return nil, nil
+	}
+	field := table.Meta().TenantField()
+	if field == nil || scope.TenantDisabled {
+		return nil, nil
+	}
+	ids := scope.TenantIDs
+	if len(ids) == 0 {
+		return nil, fmt.Errorf("gooq: tenant value is required for %q.%s", table.TableName(), field.ColumnName)
+	}
+	for _, id := range ids {
+		if err := gooq.CheckTenantValue(field.LocalType, field.ColumnName, id); err != nil {
+			return nil, err
+		}
+	}
+	column := table.Field(field.ColumnName)
+	var cond gooq.Expression
+	if len(ids) == 1 {
+		cond = column.Eq(ids[0])
+	} else {
+		cond = column.In(ids...)
+	}
+	return resolve.Expr(cond, scope)
 }

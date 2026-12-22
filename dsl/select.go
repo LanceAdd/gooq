@@ -14,6 +14,16 @@ type joinClause struct {
 	on    []gooq.Expression
 }
 
+type setOpClause struct {
+	op    gooq.SetOp
+	query *SelectBuilder
+}
+
+type cteClause struct {
+	name  string
+	query *SelectBuilder
+}
+
 type SelectBuilder struct {
 	fields        []gooq.Expression
 	from          gooq.Table
@@ -39,8 +49,8 @@ type SelectBuilder struct {
 	buildErr      error        // 构造期错误，ToSql 和执行时返回它。
 	lock          gooq.LockMode
 	lockWait      gooq.RowLockWait
-	setOps        []gooq.SetOpClause
-	ctes          []gooq.CTEClause
+	setOps        []setOpClause
+	ctes          []cteClause
 	recursive     bool     // CTE 递归（WITH RECURSIVE）。
 	executor      executor // 测试注入的执行器；正式执行由 DB(name)、显式事务和 ctx 中的事务决定。
 	explicitTx    *db.Tx   // Tx(tx) 指定的连接。nil 表示仍从 ctx 查找。
@@ -109,15 +119,15 @@ func (b *SelectBuilder) Clone() *SelectBuilder {
 	}
 	newB.setOps = slices.Clone(b.setOps)
 	for i := range newB.setOps {
-		if sub, ok := newB.setOps[i].Query.(*SelectBuilder); ok {
-			newB.setOps[i].Query = sub.Clone()
+		if sub := b.setOps[i].query; sub != nil {
+			newB.setOps[i].query = sub.Clone()
 		}
 	}
 	newB.tenantIDs = slices.Clone(b.tenantIDs)
 	newB.ctes = slices.Clone(b.ctes)
 	for i := range newB.ctes {
-		if sub, ok := newB.ctes[i].Query.(*SelectBuilder); ok {
-			newB.ctes[i].Query = sub.Clone()
+		if sub := b.ctes[i].query; sub != nil {
+			newB.ctes[i].query = sub.Clone()
 		}
 	}
 	if sub, ok := b.from.(*SelectBuilder); ok {
@@ -390,27 +400,27 @@ func (b *SelectBuilder) As(alias string) *SelectBuilder {
 }
 
 func (b *SelectBuilder) UnionAll(other *SelectBuilder) *SelectBuilder {
-	b.setOps = append(b.setOps, gooq.SetOpClause{Op: gooq.SetUnionAll, Query: other})
+	b.setOps = append(b.setOps, setOpClause{op: gooq.SetUnionAll, query: other})
 	return b
 }
 
 func (b *SelectBuilder) Union(other *SelectBuilder) *SelectBuilder {
-	b.setOps = append(b.setOps, gooq.SetOpClause{Op: gooq.SetUnion, Query: other})
+	b.setOps = append(b.setOps, setOpClause{op: gooq.SetUnion, query: other})
 	return b
 }
 
 func (b *SelectBuilder) Intersect(other *SelectBuilder) *SelectBuilder {
-	b.setOps = append(b.setOps, gooq.SetOpClause{Op: gooq.SetIntersect, Query: other})
+	b.setOps = append(b.setOps, setOpClause{op: gooq.SetIntersect, query: other})
 	return b
 }
 
 func (b *SelectBuilder) Except(other *SelectBuilder) *SelectBuilder {
-	b.setOps = append(b.setOps, gooq.SetOpClause{Op: gooq.SetExcept, Query: other})
+	b.setOps = append(b.setOps, setOpClause{op: gooq.SetExcept, query: other})
 	return b
 }
 
 func (b *SelectBuilder) With(name string, query *SelectBuilder) *SelectBuilder {
-	b.ctes = append(b.ctes, gooq.CTEClause{Name: name, Query: query})
+	b.ctes = append(b.ctes, cteClause{name: name, query: query})
 	return b
 }
 

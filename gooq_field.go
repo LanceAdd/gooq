@@ -1,7 +1,6 @@
 package gooq
 
 import (
-	"fmt"
 	"strings"
 )
 
@@ -18,6 +17,12 @@ func NewField[T any](tableName, columnName string) Field[T] {
 
 func NewFieldAt[T any](t *TableBase, column string) Field[T] {
 	return Field[T]{table: t, tableName: t.meta.TableName, columnName: column}
+}
+
+func (f Field[T]) isExpression() {}
+
+func (f Field[T]) fieldColumn() columnNode {
+	return columnNode{bound: f.table, tableName: f.tableName, columnName: f.columnName, alias: f.alias}
 }
 
 func (f Field[T]) TableName() string {
@@ -64,38 +69,41 @@ func (f Field[T]) NamePrefix() string {
 	return f.tableName
 }
 
-func (f Field[T]) Render(rc *RenderContext) string {
-	var sql string
-	if parts := f.prefixParts(rc); len(parts) > 0 && parts[0] != "" {
-		var quoted []string
-		for _, p := range parts {
-			quoted = append(quoted, rc.Quote(p))
-		}
-		sql = strings.Join(quoted, ".") + "." + rc.Quote(f.columnName)
-	} else {
-		sql = rc.Quote(f.columnName)
-	}
-	if f.alias != "" {
-		sql += " AS " + rc.Quote(f.alias)
-	}
-	return sql
+// fieldNode 是转换期把 Field 归一成已解析列节点的入口。
+type fieldNode interface {
+	Expression
+	fieldColumn() columnNode
 }
 
-func (f Field[T]) prefixParts(rc *RenderContext) []string {
-	if f.table != nil {
-		if alias := f.table.AliasName(); alias != "" {
-			return []string{alias}
+// columnNode 是解析后的列引用：前缀表名已确定（含分片物理名与 schema），渲染不再查状态。
+type columnNode struct {
+	bound      *TableBase
+	tableName  string
+	parts      []string
+	columnName string
+	alias      string
+	resolved   bool
+}
+
+func (c columnNode) isExpression() {}
+
+func (c columnNode) fieldColumn() columnNode { return c }
+
+func (c columnNode) ColumnName() string { return c.columnName }
+
+func (c columnNode) BoundTable() *TableBase { return c.bound }
+
+func (c columnNode) NamePrefix() string {
+	if c.bound != nil {
+		if alias := c.bound.AliasName(); alias != "" {
+			return alias
 		}
-		name := f.tableName
-		if m := f.table.Meta(); m != nil {
-			name = ResolveTableName(rc, f.table, name)
-			if m.Schema != "" {
-				return []string{m.Schema, name}
-			}
-		}
-		return []string{name}
+		return c.tableName
 	}
-	return strings.Split(f.tableName, ".")
+	if index := strings.LastIndexByte(c.tableName, '.'); index >= 0 {
+		return c.tableName[index+1:]
+	}
+	return c.tableName
 }
 
 // orderDirExpr 是方向包装节点：包住排序表达式，渲染时追加 ASC/DESC（NULLS 等额外语法用 gooq.Raw 原样表达）。
@@ -103,6 +111,8 @@ type orderDirExpr struct {
 	expr Expression
 	desc bool
 }
+
+func (e *orderDirExpr) isExpression() {}
 
 // OrderAscExpr 包装表达式为升序排序项（字段排序用 Field.Asc() 方法）。
 func OrderAscExpr(e Expression) Expression {
@@ -112,18 +122,6 @@ func OrderAscExpr(e Expression) Expression {
 // OrderDescExpr 包装表达式为降序排序项（字段排序用 Field.Desc() 方法）。
 func OrderDescExpr(e Expression) Expression {
 	return &orderDirExpr{expr: e, desc: true}
-}
-
-func (e *orderDirExpr) Render(rc *RenderContext) string {
-	sql := rc.Render(e.expr)
-	if e.desc {
-		return sql + " DESC"
-	}
-	return sql + " ASC"
-}
-
-func (e *orderDirExpr) SubExpressions() []Expression {
-	return []Expression{e.expr}
 }
 
 type opType string
@@ -145,68 +143,21 @@ const (
 )
 
 type fieldCondition struct {
-	field      Field[any]
-	op         opType
-	value      any
-	values     []any // IN/BETWEEN 使用。
-	subquery   Expression
-	columnName string
+	column   Expression // 构建期是 Field，转换后是 columnNode。
+	op       opType
+	value    any
+	values   []any // IN/BETWEEN 使用。
+	subquery Expression
 }
+
+func (c *fieldCondition) isExpression() {}
 
 func (c *fieldCondition) And(parts ...Expression) Condition { return chain(groupAnd, c, parts...) }
 func (c *fieldCondition) Or(parts ...Expression) Condition  { return chain(groupOr, c, parts...) }
 func (c *fieldCondition) Not() Condition                    { return negate(c) }
 
-func (c *fieldCondition) SubExpressions() []Expression {
-	subs := []Expression{c.field}
-	if expr, ok := c.value.(Expression); ok {
-		subs = append(subs, expr)
-	}
-	for _, v := range c.values {
-		if expr, ok := v.(Expression); ok {
-			subs = append(subs, expr)
-		}
-	}
-	if c.subquery != nil {
-		subs = append(subs, c.subquery)
-	}
-	return subs
-}
-
-func (c *fieldCondition) Render(rc *RenderContext) string {
-	fieldSQL := c.field.Render(rc)
-	switch c.op {
-	case opIsNull:
-		return fieldSQL + " IS NULL"
-	case opIsNotNull:
-		return fieldSQL + " IS NOT NULL"
-	case opIn, opNotIn:
-		if c.subquery != nil {
-			// 子查询渲染自带括号，此处不再包裹。
-			return fmt.Sprintf(`%s %s %s`, fieldSQL, string(c.op), c.subquery.Render(rc))
-		}
-		if len(c.values) == 0 {
-			return ""
-		}
-		placeholders := make([]string, len(c.values))
-		for i, v := range c.values {
-			placeholders[i] = rc.AddArg(v)
-		}
-		return fmt.Sprintf(`%s %s (%s)`, fieldSQL, string(c.op), strings.Join(placeholders, ", "))
-	case opBetween:
-		return fmt.Sprintf(`%s BETWEEN %s AND %s`, fieldSQL, rc.RenderValue(c.values[0]), rc.RenderValue(c.values[1]))
-	default:
-		operator := string(c.op)
-		// 值为表达式（字段/函数/子查询）时渲染为 SQL 片段而非参数（如 u.id = o.user_id）。
-		if expr, ok := c.value.(Expression); ok {
-			return fmt.Sprintf(`%s %s %s`, fieldSQL, operator, rc.Render(expr))
-		}
-		return fmt.Sprintf(`%s %s %s`, fieldSQL, operator, rc.AddArg(c.value))
-	}
-}
-
 func buildFieldCondition(field Field[any], op opType, value any) *fieldCondition {
-	return &fieldCondition{field: field, op: op, value: value, columnName: field.columnName}
+	return &fieldCondition{column: field, op: op, value: value}
 }
 
 func (f Field[T]) Eq(v T) Condition {
@@ -279,10 +230,8 @@ func (f Field[T]) In(values ...T) Condition {
 	return c
 }
 
-func (f Field[T]) InExpr(subquery Expression) Condition {
-	c := buildFieldCondition(toAnyField(f), opIn, nil)
-	c.subquery = subquery
-	return c
+func (f Field[T]) InExpr(subquery QueryBuilder) Condition {
+	return &fieldCondition{column: toAnyField(f), op: opIn, subquery: Subquery(subquery)}
 }
 
 func (f Field[T]) NotIn(values ...T) Condition {
@@ -291,10 +240,8 @@ func (f Field[T]) NotIn(values ...T) Condition {
 	return c
 }
 
-func (f Field[T]) NotInExpr(subquery Expression) Condition {
-	c := buildFieldCondition(toAnyField(f), opNotIn, nil)
-	c.subquery = subquery
-	return c
+func (f Field[T]) NotInExpr(subquery QueryBuilder) Condition {
+	return &fieldCondition{column: toAnyField(f), op: opNotIn, subquery: Subquery(subquery)}
 }
 
 func (f Field[T]) Between(a, b T) Condition {

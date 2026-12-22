@@ -7,6 +7,7 @@ import (
 	"github.com/gogf/gf/v2/test/gtest"
 
 	"github.com/lanceadd/gooq"
+	"github.com/lanceadd/gooq/dialect/mysql"
 )
 
 // reorderDialect 把 UPDATE 的 WHERE 写在 SET 前面，用来验证方言控制子句顺序时参数顺序随之变化。
@@ -71,6 +72,49 @@ func TestDsl_DialectControlsClauseAndArgOrder(t *testing.T) {
 		t.AssertNil(err)
 		t.Assert(sql, "UPDATE [user] WHERE ([user].[age] > ?) SET [status] = ?")
 		t.AssertEQ(args, []any{18, "vip"})
+	})
+}
+
+type spyDialect struct {
+	reorderDialect
+	selectCalls *int
+}
+
+func (s spyDialect) RenderSelect(rc *gooq.RenderContext, stmt gooq.SelectStatement) (string, error) {
+	*s.selectCalls++
+	return s.reorderDialect.RenderSelect(rc, stmt)
+}
+
+func TestDsl_BuildErrorsSkipDialectRender(t *testing.T) {
+	gtest.C(t, func(t *gtest.T) {
+		calls := 0
+		spec := spyDialect{selectCalls: &calls}
+
+		tenant, id, _ := tenantTable("user", gooq.LocalTypeInt64)
+		sql, args, err := Select(id).From(tenant).ToSql(spec)
+		t.AssertNE(err, nil)
+		t.Assert(err.Error(), `gooq: tenant value is required for "user".tenant_id`)
+		t.Assert(sql, "")
+		t.Assert(args, nil)
+
+		sharded := newShardUserTable(&gooq.TableMeta{
+			TableName: "shard_user",
+			Sharding:  shardUserRule{prefix: "shard_user_", shards: 16},
+			Fields:    shardUserFields,
+		}, "")
+		sql, args, err = Select(sharded.Id).From(sharded).ToSql(spec)
+		t.AssertNE(err, nil)
+		t.Assert(strings.Contains(err.Error(), "ShardBy is required"), true)
+		t.Assert(sql, "")
+		t.Assert(args, nil)
+
+		sql, args, err = Select(mysql.DateAdd(testUser.CreatedAt, 1, "WEEK")).From(testUser).ToSql(spec)
+		t.AssertNE(err, nil)
+		t.Assert(strings.Contains(err.Error(), "date unit"), true)
+		t.Assert(sql, "")
+		t.Assert(args, nil)
+
+		t.Assert(calls, 0)
 	})
 }
 

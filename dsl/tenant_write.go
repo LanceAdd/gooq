@@ -8,14 +8,14 @@ import (
 	"github.com/lanceadd/gooq"
 )
 
-func (b *DMLBuilder) rejectTenantWrite(rc *gooq.RenderContext, column string, value any, isNull bool) error {
-	matches := b.matchingTenantFields(rc, column)
+func (b *DMLBuilder) rejectTenantWrite(spec gooq.DialectSpec, scope gooq.QueryScope, column string, value any, isNull bool) error {
+	matches := b.matchingTenantFields(spec, scope, column)
 	if len(matches) == 0 {
 		return nil
 	}
 	field := matches[0].field
-	ids, ok := rc.TenantIDs()
-	if !ok || len(ids) == 0 {
+	ids := scope.TenantIDs
+	if len(ids) == 0 {
 		return fmt.Errorf("gooq: tenant value is required for %q.%s", matches[0].tableName, field.ColumnName)
 	}
 	if len(ids) != 1 {
@@ -41,22 +41,22 @@ func (b *DMLBuilder) rejectTenantWrite(rc *gooq.RenderContext, column string, va
 	return nil
 }
 
-func (b *DMLBuilder) rejectTenantSets(rc *gooq.RenderContext, sets []columnValue) error {
+func (b *DMLBuilder) rejectTenantSets(spec gooq.DialectSpec, scope gooq.QueryScope, sets []columnValue) error {
 	seen := map[string]struct{}{}
 	for _, cv := range sets {
-		if column, ok := b.repeatedTenantColumn(rc, seen, cv.column); ok {
+		if column, ok := b.repeatedTenantColumn(spec, scope, seen, cv.column); ok {
 			return errTenantColumnRepeated(column)
 		}
-		if err := b.rejectTenantWrite(rc, cv.column, cv.value, cv.null); err != nil {
+		if err := b.rejectTenantWrite(spec, scope, cv.column, cv.value, cv.null); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (b *DMLBuilder) requireSingleTenant(rc *gooq.RenderContext, field *gooq.FieldMeta) error {
-	ids, ok := rc.TenantIDs()
-	if !ok || len(ids) == 0 {
+func (b *DMLBuilder) requireSingleTenant(scope gooq.QueryScope, field *gooq.FieldMeta) error {
+	ids := scope.TenantIDs
+	if len(ids) == 0 {
 		return fmt.Errorf("gooq: tenant value is required for %q.%s", b.table.TableName(), field.ColumnName)
 	}
 	if len(ids) != 1 {
@@ -65,22 +65,22 @@ func (b *DMLBuilder) requireSingleTenant(rc *gooq.RenderContext, field *gooq.Fie
 	return nil
 }
 
-func (b *DMLBuilder) rejectTenantInsert(rc *gooq.RenderContext) error {
-	if b.untenant || b.table == nil || b.table.Meta() == nil {
+func (b *DMLBuilder) rejectTenantInsert(spec gooq.DialectSpec, scope gooq.QueryScope) error {
+	if scope.TenantDisabled || b.table == nil || b.table.Meta() == nil {
 		return nil
 	}
 	field := b.table.Meta().TenantField()
 	if field == nil {
 		return nil
 	}
-	if err := b.requireSingleTenant(rc, field); err != nil {
+	if err := b.requireSingleTenant(scope, field); err != nil {
 		return err
 	}
-	ids, _ := rc.TenantIDs()
+	ids := scope.TenantIDs
 	for _, row := range b.insertRows {
 		found := false
 		for _, cv := range row {
-			if !sameColumn(rc, field.ColumnName, cv.column) {
+			if !sameColumn(spec, field.ColumnName, cv.column) {
 				continue
 			}
 			if found {
@@ -109,15 +109,15 @@ func (b *DMLBuilder) rejectTenantInsert(rc *gooq.RenderContext) error {
 	return nil
 }
 
-func (b *DMLBuilder) rejectTenantInsertFrom(rc *gooq.RenderContext) error {
-	if b.untenant || b.table == nil || b.table.Meta() == nil {
+func (b *DMLBuilder) rejectTenantInsertFrom(spec gooq.DialectSpec, scope gooq.QueryScope) error {
+	if scope.TenantDisabled || b.table == nil || b.table.Meta() == nil {
 		return nil
 	}
 	field := b.table.Meta().TenantField()
 	if field == nil {
 		return nil
 	}
-	if err := b.requireSingleTenant(rc, field); err != nil {
+	if err := b.requireSingleTenant(scope, field); err != nil {
 		return err
 	}
 	if b.selectBuilder == nil || len(b.selectBuilder.fields) == 0 {
@@ -129,7 +129,7 @@ func (b *DMLBuilder) rejectTenantInsertFrom(rc *gooq.RenderContext) error {
 		if !ok {
 			return fmt.Errorf("gooq: insert into tenant table %q requires every select item to be a named column", b.table.TableName())
 		}
-		if !sameColumn(rc, field.ColumnName, named.ColumnName()) {
+		if !sameColumn(spec, field.ColumnName, named.ColumnName()) {
 			continue
 		}
 		if found {
@@ -145,8 +145,8 @@ func (b *DMLBuilder) rejectTenantInsertFrom(rc *gooq.RenderContext) error {
 	return nil
 }
 
-func (b *DMLBuilder) rejectTenantUpsert(rc *gooq.RenderContext) error {
-	if b.upsert == nil || b.untenant {
+func (b *DMLBuilder) rejectTenantUpsert(spec gooq.DialectSpec, scope gooq.QueryScope) error {
+	if b.upsert == nil || scope.TenantDisabled {
 		return nil
 	}
 	var field *gooq.FieldMeta
@@ -156,11 +156,11 @@ func (b *DMLBuilder) rejectTenantUpsert(rc *gooq.RenderContext) error {
 	if field == nil {
 		return nil
 	}
-	if rc != nil && rc.Spec() != nil {
-		if target, ok := rc.Spec().(gooq.UpsertConflictTarget); ok && target.UpsertConflictTarget() {
+	if spec != nil {
+		if target, ok := spec.(gooq.UpsertConflictTarget); ok && target.UpsertConflictTarget() {
 			found := false
 			for _, col := range b.upsert.conflictCols {
-				if sameColumn(rc, field.ColumnName, col) {
+				if sameColumn(spec, field.ColumnName, col) {
 					found = true
 					break
 				}
@@ -177,24 +177,24 @@ func (b *DMLBuilder) rejectTenantUpsert(rc *gooq.RenderContext) error {
 	}
 	seen := map[string]struct{}{}
 	for column, value := range b.upsert.updateMap {
-		if repeated, ok := b.repeatedTenantColumn(rc, seen, column); ok {
+		if repeated, ok := b.repeatedTenantColumn(spec, scope, seen, column); ok {
 			return errTenantColumnRepeated(repeated)
 		}
-		if err := b.rejectTenantWrite(rc, column, value, false); err != nil {
+		if err := b.rejectTenantWrite(spec, scope, column, value, false); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func sameColumn(rc *gooq.RenderContext, metaName, column string) bool {
+func sameColumn(spec gooq.DialectSpec, metaName, column string) bool {
 	if metaName == column {
 		return true
 	}
-	if rc == nil || rc.Spec() == nil {
+	if spec == nil {
 		return false
 	}
-	folder, ok := rc.Spec().(gooq.FoldIdent)
+	folder, ok := spec.(gooq.FoldIdent)
 	return ok && folder.FoldIdent() && strings.EqualFold(metaName, column)
 }
 
@@ -205,8 +205,8 @@ type tenantFieldRef struct {
 
 // matchingTenantFields 返回这条语句里列名对得上的租户列。
 // 主表和带 Meta 的 JOIN 表都算。派生表没有租户元数据，不参与。
-func (b *DMLBuilder) matchingTenantFields(rc *gooq.RenderContext, column string) []tenantFieldRef {
-	if b.untenant {
+func (b *DMLBuilder) matchingTenantFields(spec gooq.DialectSpec, scope gooq.QueryScope, column string) []tenantFieldRef {
+	if scope.TenantDisabled {
 		return nil
 	}
 	var matched []tenantFieldRef
@@ -216,7 +216,7 @@ func (b *DMLBuilder) matchingTenantFields(rc *gooq.RenderContext, column string)
 			continue
 		}
 		field := meta.TenantField()
-		if field == nil || !sameColumn(rc, field.ColumnName, column) {
+		if field == nil || !sameColumn(spec, field.ColumnName, column) {
 			continue
 		}
 		matched = append(matched, tenantFieldRef{tableName: table.TableName(), field: field})
@@ -239,14 +239,14 @@ func (b *DMLBuilder) statementTables() []gooq.Table {
 
 // repeatedTenantColumn 按列名记录已经赋值的租户列。
 // 折叠方言把 tenant_id 和 TENANT_ID 当成同一列。不同列名互不影响。
-func (b *DMLBuilder) repeatedTenantColumn(rc *gooq.RenderContext, seen map[string]struct{}, column string) (string, bool) {
-	matches := b.matchingTenantFields(rc, column)
+func (b *DMLBuilder) repeatedTenantColumn(spec gooq.DialectSpec, scope gooq.QueryScope, seen map[string]struct{}, column string) (string, bool) {
+	matches := b.matchingTenantFields(spec, scope, column)
 	if len(matches) == 0 {
 		return "", false
 	}
 	key := column
-	if rc != nil && rc.Spec() != nil {
-		if folder, ok := rc.Spec().(gooq.FoldIdent); ok && folder.FoldIdent() {
+	if spec != nil {
+		if folder, ok := spec.(gooq.FoldIdent); ok && folder.FoldIdent() {
 			key = strings.ToLower(column)
 		}
 	}

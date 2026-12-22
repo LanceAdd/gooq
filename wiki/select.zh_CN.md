@@ -41,6 +41,7 @@ User.DeletedAt.IsNull()               // `user`.`deleted_at` IS NULL
 // 表达式操作数（列比较、子查询、Raw）走 EqExpr 系列。
 OrderItem.UserId.EqExpr(User.Id)      // `order_item`.`user_id` = `user`.`id`
 User.Id.InExpr(subquery)              // `user`.`id` IN (SELECT ...)
+User.Age.EqExpr(gooq.Subquery(sub))   // 标量子查询作为表达式操作数
 
 // 比较结果是 Condition，可继续 And / Or / Not。链左结合。
 User.Age.Gt(11).Or(User.Age.Lt(-1))
@@ -228,30 +229,28 @@ User.Age.Cast(gooq.LocalTypeString)             // CAST(`user`.`age` AS CHAR)（
 gooq.Raw("JSON_EXTRACT(data, ?)", "$.name")
 dsl.Select(User.Id).From(User).Where(gooq.Raw("age > ?", 18))
 
-// 自定义函数：写成可复用的构造函数，由 RenderWith 提供 SQL。
+// 自定义函数：用显式的 SQL 文本片段和操作数片段拼装。
 func jsonExtract(field gooq.Expression, path string) *gooq.FuncExpr {
-    return gooq.NewFunc(field, gooq.Str(path)).
-        RenderWith(func(_ *gooq.RenderContext, argsSQL []string) string {
-            return "JSON_EXTRACT(" + argsSQL[0] + ", " + argsSQL[1] + ")"
-        })
+    return gooq.NewCallParts(
+        gooq.CallText("JSON_EXTRACT("),
+        gooq.CallOperand(field),
+        gooq.CallText(", "),
+        gooq.CallOperand(gooq.Str(path)),
+        gooq.CallText(")"),
+    )
 }
 
 dsl.Select(jsonExtract(User.Name, "$.key")).From(User)
 // SELECT JSON_EXTRACT(`user`.`name`, '$.key') FROM ...
 
-// 跨方言渲染同样写在构造函数里（实例级，无全局注册表）；未挂 RenderWith 的 FuncExpr 渲染失败。
-func concatPipe(a, b gooq.Expression) *gooq.FuncExpr {
-    return gooq.NewFunc(a, b).
-        RenderWith(func(rc *gooq.RenderContext, argsSQL []string) string {
-            if rc.Dialect() == pgsql.Dialect {
-                return "(" + argsSQL[0] + " || " + argsSQL[1] + ")"
-            }
-            return "CONCAT(" + argsSQL[0] + ", " + argsSQL[1] + ")"
-        })
+// gooq.Call 覆盖普通 NAME(a, b) 调用。函数节点不携带方言分支：
+// 按方言不同的语法放在对应方言包，或由调用方按方言选构造函数。
+func concatPair(a, b gooq.Expression) *gooq.FuncExpr {
+    return gooq.Call("CONCAT", a, b)
 }
 
-dsl.Select(concatPipe(User.Name, gooq.Str("-x"))).From(User)
-// 自定义表达式节点实现 gooq.Expression。Render 只返回 SQL，参数经 rc.AddArg 累积。
+dsl.Select(concatPair(User.Name, gooq.Str("-x"))).From(User)
+// 构造期选项错误返回 gooq.InvalidFunc(err)，ToSql 在渲染前报告。
 ```
 
 ## 行锁

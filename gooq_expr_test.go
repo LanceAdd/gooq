@@ -1,7 +1,9 @@
-// 本文件为表达式层单元测试：算术、CASE、RAW、CAST、自定义节点与方言占位符（直接渲染，不经构建器）。
+// 本文件为表达式层单元测试：算术、CASE、RAW、CAST、函数片段与方言占位符（经 ResolveContext 归一后渲染）。
 package gooq_test
 
 import (
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/gogf/gf/v2/test/gtest"
@@ -14,17 +16,31 @@ import (
 
 // renderExpr 以指定方言渲染表达式并返回 SQL 与参数。
 func renderExpr(spec gooq.DialectSpec, e gooq.Expression) (string, []any) {
-	rc := gooq.NewRenderContext(spec)
-	return rc.Render(e), rc.Args()
+	sql, args, _ := renderExprWithErr(spec, e)
+	return sql, args
 }
 
-func TestFuncExprRequiresRenderer(t *testing.T) {
+func renderExprWithErr(spec gooq.DialectSpec, e gooq.Expression) (string, []any, error) {
+	rc := gooq.NewRenderContext(spec)
+	resolve := gooq.NewResolveContext(nil, false, nil)
+	normalized, err := resolve.Expr(e, gooq.QueryScope{})
+	if err != nil {
+		return "", nil, err
+	}
+	sql := rc.Render(normalized)
+	return sql, rc.Args(), rc.Err()
+}
+
+func TestFuncExpr_InvalidFunc(t *testing.T) {
 	gtest.C(t, func(t *gtest.T) {
-		rc := gooq.NewRenderContext(mysql.Spec{})
-		sqlText := rc.Render(gooq.NewFunc(gooq.Raw("x")))
-		t.Assert(sqlText, "")
-		t.AssertNE(rc.Err(), nil)
-		t.Assert(rc.Err().Error(), "gooq: function renderer is required")
+		sql, _, err := renderExprWithErr(mysql.Spec{}, gooq.InvalidFunc(errors.New("bad option")))
+		t.Assert(sql, "")
+		t.AssertNE(err, nil)
+		t.Assert(err.Error(), "bad option")
+
+		_, _, err = renderExprWithErr(mysql.Spec{}, mysql.DateAdd(testUser.CreatedAt, 1, "WEEK"))
+		t.AssertNE(err, nil)
+		t.Assert(strings.Contains(err.Error(), "date unit"), true)
 	})
 }
 
@@ -96,31 +112,62 @@ func TestDsl_Cast(t *testing.T) {
 	})
 }
 
-// pgAwareConcat 是自定义节点示例：实现 Expression 即可参与渲染。
-type pgAwareConcat struct {
-	a, b gooq.Expression
+// customConcat 用显式片段构造函数语法：CONCAT(a, b)。
+func customConcat(a gooq.Expression, b any) *gooq.FuncExpr {
+	return gooq.NewCallParts(
+		gooq.CallText("CONCAT("),
+		gooq.CallOperand(a),
+		gooq.CallText(", "),
+		gooq.CallOperand(b),
+		gooq.CallText(")"),
+	)
 }
 
-func (c pgAwareConcat) Render(rc *gooq.RenderContext) string {
-	aSQL := rc.Render(c.a)
-	bSQL := rc.Render(c.b)
-	if rc.Dialect() == pgsql.Dialect {
-		return "(" + aSQL + " || " + bSQL + ")"
-	}
-	return "CONCAT(" + aSQL + ", " + bSQL + ")"
-}
-
-func (c pgAwareConcat) SubExpressions() []gooq.Expression {
-	return []gooq.Expression{c.a, c.b}
-}
-
-func TestDsl_CustomNode(t *testing.T) {
+func TestDsl_CallPartsFunction(t *testing.T) {
 	gtest.C(t, func(t *gtest.T) {
-		sql, _ := renderExpr(mysql.Spec{}, pgAwareConcat{a: testUser.Name, b: gooq.Str("-x")})
+		sql, args := renderExpr(mysql.Spec{}, customConcat(testUser.Name, gooq.Str("-x")))
 		t.Assert(sql, "CONCAT(`user`.`name`, '-x')")
+		t.Assert(len(args), 0)
 
-		sql, _ = renderExpr(pgsql.Spec{}, pgAwareConcat{a: testUser.Name, b: gooq.Str("-x")})
-		t.Assert(sql, `("user"."name" || '-x')`)
+		sql, args = renderExpr(pgsql.Spec{}, customConcat(testUser.Name, "vip"))
+		t.Assert(sql, `CONCAT("user"."name", $1)`)
+		t.AssertEQ(args, []any{"vip"})
+	})
+}
+
+func TestExpressionWalk_FunctionOrderBy(t *testing.T) {
+	gtest.C(t, func(t *gtest.T) {
+		groupConcat := mysql.GroupConcat(mysql.GroupConcatOptions{
+			Field:   testUser.Name,
+			OrderBy: []gooq.Expression{testUser.Status.Asc()},
+		})
+		t.Assert(gooq.ReferencesColumn([]gooq.Expression{groupConcat}, testUser.TableBase, "status"), true)
+		t.Assert(gooq.ReferencesColumn([]gooq.Expression{groupConcat}, testUser.TableBase, "age"), false)
+
+		stringAgg := pgsql.StringAgg(pgsql.StringAggOptions{
+			Field:   testUser.Name,
+			OrderBy: []gooq.Expression{testUser.Status.Desc()},
+		})
+		t.Assert(gooq.ReferencesColumn([]gooq.Expression{stringAgg}, testUser.TableBase, "status"), true)
+	})
+}
+
+func TestStringAggDistinctOrder(t *testing.T) {
+	gtest.C(t, func(t *gtest.T) {
+		_, _, err := renderExprWithErr(pgsql.Spec{}, pgsql.StringAgg(pgsql.StringAggOptions{
+			Field:    testUser.Name,
+			Distinct: true,
+			OrderBy:  []gooq.Expression{testUser.Status.Asc()},
+		}))
+		t.AssertNE(err, nil)
+		t.Assert(strings.Contains(err.Error(), "STRING_AGG DISTINCT"), true)
+
+		sql, _ := renderExpr(pgsql.Spec{}, pgsql.StringAgg(pgsql.StringAggOptions{
+			Field:    testUser.Name,
+			Distinct: true,
+			OrderBy:  []gooq.Expression{testUser.Name.Asc()},
+		}))
+		t.Assert(sql, `STRING_AGG(DISTINCT "user"."name", ',' ORDER BY "user"."name" ASC)`)
 	})
 }
 

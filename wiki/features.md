@@ -8,7 +8,7 @@
 - SELECT with joins (including LATERAL), self-joins, derived tables, correlated subqueries, CTEs and recursive CTEs, and `UNION` / `INTERSECT` / `EXCEPT`.
 - Grouping and ordering: `ROLLUP` / `CUBE` / `GROUPING SETS`, `HAVING`, `DISTINCT`, ordering by expression, and `LIMIT` / `OFFSET` / `Page`.
 - Row locks: `FOR UPDATE`, shared locks, `SKIP LOCKED`, and `NOWAIT` where the dialect supports them.
-- Expressions: arithmetic, `CASE`, `CAST`, bound `Raw` fragments, and custom `Expression` nodes.
+- Expressions: arithmetic, `CASE`, `CAST`, bound `Raw` fragments, and dialect function calls.
 - Functions (`dialect/<db>`): string, math, date, aggregate, window, `FILTER`, `GROUP_CONCAT`, and date formatting. Each dialect package exports functions for its database, named after the database's own functions where one exists (e.g. `mysql.Count`, `mysql.DateFormat`, `pgsql.ToChar`, `pgsql.StringAgg`, `dm.ListAgg`, `sqlite.Strftime`); date arithmetic helpers without a native counterpart (`DateAdd`, `DateDiff`) render dialect-specific SQL.
 
 **DML**

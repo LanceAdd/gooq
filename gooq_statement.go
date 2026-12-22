@@ -1,14 +1,9 @@
 package gooq
 
-// Query 是嵌套 SELECT 的渲染接口。渲染结果不带外层括号，实现自己进出分片与租户作用域。
-type Query interface {
-	RenderQuery(rc *RenderContext) string
-}
-
 // CTEClause 是 WITH 里的一个 CTE。
 type CTEClause struct {
 	Name  string
-	Query Query
+	Query *SelectStatement
 }
 
 // SetOp 是集合操作符。
@@ -24,7 +19,7 @@ const (
 // SetOpClause 是一个集合操作分支。
 type SetOpClause struct {
 	Op    SetOp
-	Query Query
+	Query *SelectStatement
 }
 
 // GROUP BY 扩展名。
@@ -112,10 +107,19 @@ func (k JoinKind) IsLateral() bool {
 	}
 }
 
+// TableRef 是语句里的表引用。Name/Schema 不再含标识符引号。
+// Query 非 nil 时表示派生表，忽略 Name/Schema。
+type TableRef struct {
+	Name   string
+	Schema string
+	Alias  string
+	Query  *SelectStatement
+}
+
 // JoinClause 是一个连接子句。On 是已经成形的 AND 操作数。
 type JoinClause struct {
 	Kind  JoinKind
-	Table Table
+	Table TableRef
 	On    []Expression
 }
 
@@ -141,7 +145,7 @@ type SelectStatement struct {
 	CTEs         []CTEClause
 	Distinct     bool
 	Fields       []Expression // 空表示 *。
-	From         Table
+	From         TableRef
 	Joins        []JoinClause
 	Where        []Expression // AND 操作数，括号由元素自身决定。
 	GroupBy      []Expression
@@ -157,17 +161,17 @@ type SelectStatement struct {
 
 // InsertStatement 是 INSERT 的值形式或 INSERT ... SELECT 形式。
 type InsertStatement struct {
-	Table     Table
+	Table     TableRef
 	Columns   []string
 	Rows      [][]Value // 与 Columns 对齐；Query 非 nil 时为空。
-	Query     Query
+	Query     *SelectStatement
 	Upsert    *UpsertClause
 	Returning []Expression
 }
 
 // UpdateStatement 是 UPDATE 语句。Joins 为空时是单表更新。
 type UpdateStatement struct {
-	Table     Table
+	Table     TableRef
 	Joins     []JoinClause
 	Sets      []Assignment
 	Where     []Expression
@@ -176,7 +180,7 @@ type UpdateStatement struct {
 
 // DeleteStatement 是 DELETE 语句。Joins 为空时只删除目标表。
 type DeleteStatement struct {
-	Table     Table
+	Table     TableRef
 	Joins     []JoinClause
 	Where     []Expression
 	Returning []Expression

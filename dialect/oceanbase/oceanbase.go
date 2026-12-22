@@ -220,7 +220,7 @@ func (Spec) RenderDelete(rc *gooq.RenderContext, stmt gooq.DeleteStatement) (str
 		sql.WriteString(target)
 	} else {
 		alias := target
-		if name := stmt.Table.AliasName(); name != "" {
+		if name := stmt.Table.Alias; name != "" {
 			alias = rc.Quote(name)
 		}
 		sql.WriteString("DELETE ")

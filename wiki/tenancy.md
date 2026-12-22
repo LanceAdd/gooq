@@ -20,7 +20,7 @@ Generation-time column matching ignores case and underscores. Runtime tenant-col
 
 ## Values
 
-The value comes from `dsl.WithTenant(ctx, id)` or from `Tenant(id)` on that builder. `WithTenant` carries one value per request; `Tenant(ids...)` is per-statement and renders `tenant_col IN (...)`. Writes (`INSERT`, or setting the tenant column in `UPDATE`) require exactly one value, and a slice passed to `WithTenant` is a type error, not multi-tenancy. `ToSql` does not read the context. Execution records the context value on the builder, then renders it into a new `RenderContext`. A statement that touches a tenant table and has no value returns an error. It does not emit `IS NULL`.
+The value comes from `dsl.WithTenant(ctx, id)` or from `Tenant(id)` on that builder. `WithTenant` carries one value per request; `Tenant(ids...)` is per-statement and renders `tenant_col IN (...)`. Writes (`INSERT`, or setting the tenant column in `UPDATE`) require exactly one value, and a slice passed to `WithTenant` is a type error, not multi-tenancy. `ToSql` does not read the context. Execution records the context value on the builder; statement building uses it as the top-level tenant scope. A statement that touches a tenant table and has no value returns an error. It does not emit `IS NULL`.
 
 ## Scope
 

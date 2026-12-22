@@ -1,9 +1,6 @@
 package gooq
 
-import (
-	"fmt"
-	"strings"
-)
+import "slices"
 
 type whenThenClause struct {
 	when Expression
@@ -29,7 +26,7 @@ func (c *CaseBuilder) Else(val any) *CaseBuilder {
 }
 
 func (c *CaseBuilder) End() *caseExpr {
-	return &caseExpr{builder: c}
+	return &caseExpr{whens: slices.Clone(c.whens), elseVal: c.elseVal}
 }
 
 type CaseThen struct {
@@ -43,44 +40,16 @@ func (t *CaseThen) Then(val any) *CaseBuilder {
 }
 
 type caseExpr struct {
-	builder *CaseBuilder
+	whens   []whenThenClause
+	elseVal any
 	alias   string
 }
+
+func (e *caseExpr) isExpression() {}
 
 func (e *caseExpr) As(alias string) Expression {
 	e.alias = alias
 	return e
-}
-
-func (e *caseExpr) Render(rc *RenderContext) string {
-	var parts []string
-	for _, w := range e.builder.whens {
-		whenSQL := rc.Render(w.when)
-		thenSQL := rc.RenderValue(w.then)
-		parts = append(parts, "WHEN "+whenSQL+" THEN "+thenSQL)
-	}
-	if e.builder.elseVal != nil {
-		parts = append(parts, "ELSE "+rc.RenderValue(e.builder.elseVal))
-	}
-	sql := "CASE " + strings.Join(parts, " ") + " END"
-	if e.alias != "" {
-		sql += " AS " + rc.Quote(e.alias)
-	}
-	return sql
-}
-
-func (e *caseExpr) SubExpressions() []Expression {
-	var subs []Expression
-	for _, w := range e.builder.whens {
-		subs = append(subs, w.when)
-		if thenExpr, ok := w.then.(Expression); ok {
-			subs = append(subs, thenExpr)
-		}
-	}
-	if elseExpr, ok := e.builder.elseVal.(Expression); ok {
-		subs = append(subs, elseExpr)
-	}
-	return subs
 }
 
 type arithOp string
@@ -97,23 +66,7 @@ type arithExpr struct {
 	left, right any
 }
 
-func (a *arithExpr) Render(rc *RenderContext) string {
-	return fmt.Sprintf(
-		"(%s %s %s)",
-		rc.RenderValue(a.left), string(a.op), rc.RenderValue(a.right),
-	)
-}
-
-func (a *arithExpr) SubExpressions() []Expression {
-	var subs []Expression
-	if left, ok := a.left.(Expression); ok {
-		subs = append(subs, left)
-	}
-	if right, ok := a.right.(Expression); ok {
-		subs = append(subs, right)
-	}
-	return subs
-}
+func (a *arithExpr) isExpression() {}
 
 func Negate(e Expression) Expression {
 	return &negateExpr{expr: e}
@@ -123,13 +76,7 @@ type negateExpr struct {
 	expr Expression
 }
 
-func (n *negateExpr) Render(rc *RenderContext) string {
-	return "(-" + rc.Render(n.expr) + ")"
-}
-
-func (n *negateExpr) SubExpressions() []Expression {
-	return []Expression{n.expr}
-}
+func (n *negateExpr) isExpression() {}
 
 func Add(left, right any) Expression {
 	return &arithExpr{op: arithAdd, left: left, right: right}
@@ -155,21 +102,14 @@ type stringLiteralExpr struct {
 	value string
 }
 
-func (e *stringLiteralExpr) Render(rc *RenderContext) string {
-	if spec := rc.Spec(); spec != nil {
-		return spec.QuoteLiteral(e.value)
-	}
-	return quoteLiteralStandard(e.value)
-}
-
-func quoteLiteralStandard(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
-}
+func (e *stringLiteralExpr) isExpression() {}
 
 // excludedExpr 表示本次插入行里的一列。文本由 DialectSpec.RenderExcluded 决定。
 type excludedExpr struct {
 	column string
 }
+
+func (e *excludedExpr) isExpression() {}
 
 // Excluded 表示冲突更新时写回本次插入的列值。
 // MySQL 渲染为 VALUES(col)，PostgreSQL 和 SQLite 渲染为 EXCLUDED.col，达梦渲染为 T2.col。
@@ -177,24 +117,11 @@ func Excluded(col ColumnNamer) Expression {
 	return &excludedExpr{column: col.ColumnName()}
 }
 
-func (e *excludedExpr) Render(rc *RenderContext) string {
-	if !rc.requireSpec() {
-		return ""
-	}
-	return rc.Spec().RenderExcluded(rc, e.column)
-}
-
 type distinctExpr struct {
 	expr Expression
 }
 
-func (d *distinctExpr) Render(rc *RenderContext) string {
-	return "DISTINCT " + rc.Render(d.expr)
-}
-
-func (d *distinctExpr) SubExpressions() []Expression {
-	return []Expression{d.expr}
-}
+func (d *distinctExpr) isExpression() {}
 
 // Distinct 包装表达式为 DISTINCT（如 COUNT(DISTINCT field)）。
 func Distinct(e Expression) Expression {
@@ -206,19 +133,11 @@ type castExpr struct {
 	localType LocalType
 }
 
-func (c *castExpr) Render(rc *RenderContext) string {
-	sql := rc.Render(c.expr)
-	if !rc.requireSpec() {
-		return ""
-	}
-	return fmt.Sprintf("CAST(%s AS %s)", sql, rc.Spec().CastType(c.localType))
-}
-
-func (c *castExpr) SubExpressions() []Expression {
-	return []Expression{c.expr}
-}
+func (c *castExpr) isExpression() {}
 
 // Cast 将表达式转换为目标类型（类型名按方言映射）。
 func Cast(e Expression, t LocalType) Expression {
 	return &castExpr{expr: e, localType: t}
 }
+
+var _ Expression = (*caseExpr)(nil)

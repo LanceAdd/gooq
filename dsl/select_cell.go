@@ -67,12 +67,21 @@ func (b *SelectBuilder) oneRowSQL(spec gooq.DialectSpec) (string, []any, error) 
 	if b.limit > 1 {
 		return "", nil, errManyRows(b.limit)
 	}
-	query := b
-	if b.limit != 1 {
-		query = b.Clone()
-		query.limit = 1
+	if b.buildErr != nil {
+		return "", nil, b.buildErr
 	}
-	return query.ToSql(spec)
+	rc := gooq.NewRenderContext(spec)
+	if err := rc.Err(); err != nil {
+		return "", nil, err
+	}
+	stmt, err := b.buildStatement()
+	if err != nil {
+		return "", nil, err
+	}
+	if b.limit != 1 {
+		stmt.Limit = 1
+	}
+	return renderSelectStatement(rc, spec, stmt)
 }
 
 func (b *SelectBuilder) readCell(

@@ -41,19 +41,3 @@ func softDeleteValue(localType gooq.LocalType) (any, bool) {
 		return nil, false
 	}
 }
-
-// softDeleteExpr 返回一张实表的软删谓词。派生表、已显式接管的表返回 nil。
-func (b *SelectBuilder) softDeleteExpr(table gooq.Table) gooq.Expression {
-	if b.unscoped || table == nil || table.Meta() == nil {
-		return nil
-	}
-	meta := table.Meta().SoftDeleteField()
-	if meta == nil {
-		return nil
-	}
-	base := gooq.TableBaseOf(table)
-	if base != nil && b.softReferenced(base, meta.ColumnName) {
-		return nil
-	}
-	return softDeletePredicate{table: table, field: meta}
-}

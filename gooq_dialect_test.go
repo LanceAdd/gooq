@@ -56,8 +56,6 @@ func (bracketDialect) RenderExists(*gooq.RenderContext, gooq.SelectStatement) (s
 	return "EXISTS", nil
 }
 
-var dialectTestTable = gooq.NewTableBase(&gooq.TableMeta{TableName: "t"})
-
 func TestDialectSpec_BuiltinAndCustom(t *testing.T) {
 	gtest.C(t, func(t *gtest.T) {
 		mysqlSpec := mysql.Spec{}
@@ -66,7 +64,7 @@ func TestDialectSpec_BuiltinAndCustom(t *testing.T) {
 
 		rc := gooq.NewRenderContext(sqlite.Spec{})
 		sqlText, err := sqlite.Spec{}.RenderInsert(rc, gooq.InsertStatement{
-			Table:   dialectTestTable,
+			Table:   gooq.TableRef{Name: "t"},
 			Columns: []string{"id", "name"},
 			Rows:    [][]gooq.Value{{{Value: 1}, {Value: "x"}}},
 			Upsert: &gooq.UpsertClause{
@@ -80,7 +78,7 @@ func TestDialectSpec_BuiltinAndCustom(t *testing.T) {
 
 		existsStmt := gooq.SelectStatement{
 			Fields: []gooq.Expression{gooq.Raw("1")},
-			From:   dialectTestTable,
+			From:   gooq.TableRef{Name: "t"},
 		}
 		existsSQL, err := mysqlSpec.RenderExists(gooq.NewRenderContext(mysqlSpec), existsStmt)
 		t.AssertNil(err)
@@ -145,12 +143,12 @@ func TestRenderExcluded(t *testing.T) {
 		}
 		for _, c := range cases {
 			rc := gooq.NewRenderContext(c.spec)
-			sql := gooq.Excluded(testUser.Name).Render(rc)
+			sql := rc.Render(gooq.Excluded(testUser.Name))
 			t.Assert(sql, c.want)
 			t.Assert(len(rc.Args()), 0)
 		}
 		rc := gooq.NewRenderContext(nil)
-		sql := gooq.Excluded(testUser.Name).Render(rc)
+		sql := rc.Render(gooq.Excluded(testUser.Name))
 		t.Assert(sql, "")
 		t.Assert(len(rc.Args()), 0)
 		t.AssertNE(rc.Err(), nil)
