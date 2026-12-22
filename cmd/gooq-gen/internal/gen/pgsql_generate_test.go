@@ -67,20 +67,21 @@ func TestGenerateFromPostgres(t *testing.T) {
 	}
 	defer gfile.Remove(out)
 	Generate(ctx, Input{Link: genLink, Path: out})
-	content := gfile.GetContents(filepath.Join(out, "table", "sample.go"))
-	if !gstr.Contains(content, `LocalType: gooq.LocalTypeDecimal`) || !gstr.Contains(content, "gooq.Field[string]") {
-		t.Fatalf("numeric was not generated as string:\n%s", content)
+	tableContent := gfile.GetContents(filepath.Join(out, "table", "sample.table.go"))
+	metaContent := gfile.GetContents(filepath.Join(out, "table", "sample.meta.go"))
+	if !gstr.Contains(metaContent, `LocalType: gooq.LocalTypeDecimal`) || !gstr.Contains(tableContent, "gooq.Field[string]") {
+		t.Fatalf("numeric was not generated as string:\n%s\n%s", tableContent, metaContent)
 	}
-	if !gstr.Contains(content, "gooq.Field[[]string]") || !gstr.Contains(content, `LocalType: gooq.LocalTypeString`) {
-		t.Fatalf("array or interval type missing:\n%s", content)
+	if !gstr.Contains(tableContent, "gooq.Field[[]string]") || !gstr.Contains(metaContent, `LocalType: gooq.LocalTypeString`) {
+		t.Fatalf("array or interval type missing:\n%s\n%s", tableContent, metaContent)
 	}
-	if !gstr.Contains(content, "[]uuid.UUID") || !gstr.Contains(content, `"github.com/google/uuid"`) {
-		t.Fatalf("uuid slice import missing:\n%s", content)
+	if !gstr.Contains(tableContent, "[]uuid.UUID") || !gstr.Contains(tableContent, `"github.com/google/uuid"`) {
+		t.Fatalf("uuid slice import missing:\n%s", tableContent)
 	}
-	if !gstr.Contains(content, `ColumnName: "amount"`) || !gstr.Contains(content, "Unique: true") {
-		t.Fatalf("unique amount missing:\n%s", content)
+	if !gstr.Contains(metaContent, `ColumnName: "amount"`) || !gstr.Contains(metaContent, "Unique: true") {
+		t.Fatalf("unique amount missing:\n%s", metaContent)
 	}
-	if gstr.Contains(content, `ColumnName: "id", LocalType: gooq.LocalTypeInt, Primary: true, Unique: true`) {
-		t.Fatalf("primary key was marked unique:\n%s", content)
+	if gstr.Contains(metaContent, `ColumnName: "id", LocalType: gooq.LocalTypeInt, Primary: true, Unique: true`) {
+		t.Fatalf("primary key was marked unique:\n%s", metaContent)
 	}
 }

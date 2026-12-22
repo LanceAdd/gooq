@@ -3,6 +3,7 @@ package gen
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
@@ -246,6 +247,41 @@ func TestGen_Sharding_Sqlite(t *testing.T) {
 		// 模型同样只生成逻辑表。
 		t.Assert(gfile.Exists(filepath.Join(genPath, "model", "user.model.go")), true)
 		t.Assert(gfile.Exists(filepath.Join(genPath, "model", "user_00.model.go")), false)
+	})
+}
+
+func TestGen_Sqlite_GeneratedCompiles(t *testing.T) {
+	gtest.C(t, func(t *gtest.T) {
+		ctx := context.Background()
+		_, file, _, _ := runtime.Caller(0)
+		repoRoot := filepath.Join(filepath.Dir(file), "..", "..", "..", "..")
+		genPath, err := os.MkdirTemp(repoRoot, "gooq-gen-compile-")
+		t.AssertNil(err)
+		defer os.RemoveAll(genPath)
+
+		tmpDir := gfile.Temp("gooq-gen-compile-test", gtime.TimestampNanoStr())
+		defer gfile.Remove(tmpDir)
+		t.AssertNil(gfile.Mkdir(tmpDir))
+		dbPath := filepath.Join(tmpDir, "gooq_shard.db")
+		initShardedSqlite(t, dbPath)
+		yaml := filepath.Join(tmpDir, "gooq.tables.yaml")
+		t.AssertNil(gfile.PutContents(yaml, "# 单一表\nsingle: []\n# 分表\ngroups:\n  - name: user\n    table:\n      - user_00\n      - user_01\n"))
+
+		Generate(ctx, Input{
+			Link:       "sqlite::@file(" + dbPath + ")",
+			Path:       genPath,
+			TablesFile: yaml,
+		})
+
+		rel, err := filepath.Rel(repoRoot, genPath)
+		t.AssertNil(err)
+		cmd := exec.Command(goTool(), "build", "./"+filepath.ToSlash(rel)+"/...")
+		cmd.Dir = repoRoot
+		cmd.Env = append(os.Environ(), "GOWORK=off")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("generated code does not compile: %v\n%s", err, out)
+		}
 	})
 }
 
