@@ -5,15 +5,15 @@ go 1.25.0
 require (
 	github.com/gogf/gf/v2 v2.10.7
 	github.com/google/uuid v1.6.0
-	github.com/lanceadd/gooq v0.1.12
-	github.com/lanceadd/gooq/drivers/dm v0.1.12
-	github.com/lanceadd/gooq/drivers/gaussdb v0.1.12
-	github.com/lanceadd/gooq/drivers/mariadb v0.1.12
-	github.com/lanceadd/gooq/drivers/mysql v0.1.12
-	github.com/lanceadd/gooq/drivers/oceanbase v0.1.12
-	github.com/lanceadd/gooq/drivers/pgsql v0.1.12
-	github.com/lanceadd/gooq/drivers/sqlite v0.1.12
-	github.com/lanceadd/gooq/drivers/tidb v0.1.12
+	github.com/lanceadd/gooq v0.1.13
+	github.com/lanceadd/gooq/drivers/dm v0.1.13
+	github.com/lanceadd/gooq/drivers/gaussdb v0.1.13
+	github.com/lanceadd/gooq/drivers/mariadb v0.1.13
+	github.com/lanceadd/gooq/drivers/mysql v0.1.13
+	github.com/lanceadd/gooq/drivers/oceanbase v0.1.13
+	github.com/lanceadd/gooq/drivers/pgsql v0.1.13
+	github.com/lanceadd/gooq/drivers/sqlite v0.1.13
+	github.com/lanceadd/gooq/drivers/tidb v0.1.13
 	golang.org/x/tools v0.47.0
 )
 
