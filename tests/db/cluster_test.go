@@ -200,17 +200,21 @@ func TestTransactionPropagation(t *testing.T) {
 		t.Fatalf("nested panic row survived = %d", count)
 	}
 
-	err = database.Transaction(ctx, func(ctx context.Context, tx *db.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO item(id, name) VALUES (6, 'lost')`); err != nil {
-			return err
-		}
-		return tx.Transaction(ctx, func(context.Context, *db.Tx) error {
-			panic("lost")
+	func() {
+		defer func() {
+			if recovered := recover(); recovered != "lost" {
+				t.Fatalf("nested panic = %v", recovered)
+			}
+		}()
+		_ = database.Transaction(ctx, func(ctx context.Context, tx *db.Tx) error {
+			if _, err := tx.Exec(ctx, `INSERT INTO item(id, name) VALUES (6, 'lost')`); err != nil {
+				return err
+			}
+			return tx.Transaction(ctx, func(context.Context, *db.Tx) error {
+				panic("lost")
+			})
 		})
-	})
-	if err == nil {
-		t.Fatal("expected nested panic to fail the outer transaction")
-	}
+	}()
 	if err = database.Value(ctx, &count, `SELECT COUNT(*) FROM item WHERE id = 6`); err != nil {
 		t.Fatal(err)
 	}

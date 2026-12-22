@@ -59,6 +59,9 @@ func resolveExecutor(ctx context.Context, current executor, route db.Route, grou
 	if tx := database.TxFromContext(ctx); tx != nil {
 		return database, tx, nil
 	}
+	if route == "" {
+		route = db.RouteAuto
+	}
 	view, err := database.WithRoute(route)
 	if err != nil {
 		return nil, nil, err
