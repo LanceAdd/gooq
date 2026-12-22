@@ -1,6 +1,8 @@
-package db
+package dbtest
 
 import (
+	"github.com/lanceadd/gooq/db"
+
 	"context"
 	"database/sql"
 	"path/filepath"
@@ -11,7 +13,7 @@ import (
 func TestValueAndColumn(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "cell.db")
-	database, err := Open(Config{Link: "sqlite::@file(" + filepath.ToSlash(path) + ")"})
+	database, err := db.Open(db.Config{Link: "sqlite::@file(" + filepath.ToSlash(path) + ")"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +83,7 @@ CREATE TABLE item (
 		t.Fatalf("scan int %d err=%v", id, err)
 	}
 
-	err = database.Transaction(ctx, func(ctx context.Context, tx *Tx) error {
+	err = database.Transaction(ctx, func(ctx context.Context, tx *db.Tx) error {
 		if _, err := tx.Exec(ctx, `INSERT INTO item(id, name) VALUES (3, 'tx')`); err != nil {
 			return err
 		}

@@ -1,6 +1,8 @@
-package dsl
+package dsltest
 
 import (
+	"github.com/lanceadd/gooq/dsl"
+
 	"context"
 	"database/sql"
 	"path/filepath"
@@ -60,7 +62,7 @@ CREATE TABLE user (
 		t.Fatal(err)
 	}
 
-	if err = Select(testUser.CreatedAt).From(testUser).Where(testUser.Id.Eq(1)).Unscoped().DB(group).Value(ctx, &when); err != nil {
+	if err = dsl.Select(testUser.CreatedAt).From(testUser).Where(testUser.Id.Eq(1)).Unscoped().DB(group).Value(ctx, &when); err != nil {
 		t.Fatal(err)
 	}
 	if when.Format("2006-01-02 15:04:05") != "2026-10-10 08:30:00" {
@@ -68,14 +70,14 @@ CREATE TABLE user (
 	}
 
 	var names []string
-	if err = Select(testUser.Name).From(testUser).Unscoped().Order(testUser.Id.Asc()).DB(group).Column(ctx, &names); err != nil {
+	if err = dsl.Select(testUser.Name).From(testUser).Unscoped().Order(testUser.Id.Asc()).DB(group).Column(ctx, &names); err != nil {
 		t.Fatal(err)
 	}
 	if len(names) != 2 || names[0] != "john" || names[1] != "amy" {
 		t.Fatalf("names %v", names)
 	}
 
-	row, err := Select(testUser.CreatedAt, testUser.Name).From(testUser).Where(testUser.Id.Eq(1)).Unscoped().DB(group).Row(ctx)
+	row, err := dsl.Select(testUser.CreatedAt, testUser.Name).From(testUser).Where(testUser.Id.Eq(1)).Unscoped().DB(group).Row(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,13 +89,13 @@ CREATE TABLE user (
 		t.Fatal("cell name")
 	}
 
-	err = Select(testUser.CreatedAt).From(testUser).Where(testUser.Id.Eq(9)).Unscoped().DB(group).Value(ctx, &when)
+	err = dsl.Select(testUser.CreatedAt).From(testUser).Where(testUser.Id.Eq(9)).Unscoped().DB(group).Value(ctx, &when)
 	if err != sql.ErrNoRows {
 		t.Fatalf("missing value err=%v", err)
 	}
 
 	var returned time.Time
-	err = Insert(testUser).Columns(testUser.Id, testUser.Name, testUser.CreatedAt).
+	err = dsl.Insert(testUser).Columns(testUser.Id, testUser.Name, testUser.CreatedAt).
 		Values(3, "new", "2026-10-11 09:00:00").
 		Returning(testUser.CreatedAt).DB(group).Value(ctx, &returned)
 	if err != nil {
@@ -104,25 +106,25 @@ CREATE TABLE user (
 	}
 
 	var before int64
-	if before, err = Select(testUser.Id).From(testUser).Unscoped().DB(group).Count(ctx); err != nil {
+	if before, err = dsl.Select(testUser.Id).From(testUser).Unscoped().DB(group).Count(ctx); err != nil {
 		t.Fatal(err)
 	}
 	var name string
-	err = Insert(testUser).Columns(testUser.Id, testUser.Name).
+	err = dsl.Insert(testUser).Columns(testUser.Id, testUser.Name).
 		Values(30, "nope").
 		Returning(testUser.Id, testUser.Name).DB(group).Value(ctx, &name)
 	if err == nil || !strings.Contains(err.Error(), "exactly one column") {
 		t.Fatalf("returning value err=%v", err)
 	}
 	var after int64
-	if after, err = Select(testUser.Id).From(testUser).Unscoped().DB(group).Count(ctx); err != nil {
+	if after, err = dsl.Select(testUser.Id).From(testUser).Unscoped().DB(group).Count(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if before != after {
 		t.Fatalf("rejected returning inserted a row: %d -> %d", before, after)
 	}
 
-	err = Insert(testUser).Columns(testUser.Id, testUser.Name).
+	err = dsl.Insert(testUser).Columns(testUser.Id, testUser.Name).
 		Values(31, "raw").
 		Returning(gooq.Raw("id, name")).DB(group).Value(ctx, &name)
 	if err == nil || !strings.Contains(err.Error(), "expected 1") {
@@ -130,14 +132,14 @@ CREATE TABLE user (
 	}
 
 	names = nil
-	err = Insert(testUser).Columns(testUser.Id, testUser.Name).
+	err = dsl.Insert(testUser).Columns(testUser.Id, testUser.Name).
 		Values(32, "first").
 		Values(33, "second").
 		Returning(testUser.Name).DB(group).Value(ctx, &name)
 	if err != nil || name != "first" {
 		t.Fatalf("first returning %q err=%v", name, err)
 	}
-	err = Insert(testUser).Columns(testUser.Id, testUser.Name).
+	err = dsl.Insert(testUser).Columns(testUser.Id, testUser.Name).
 		Values(34, "a").
 		Values(35, "b").
 		Returning(testUser.Name).DB(group).Column(ctx, &names)

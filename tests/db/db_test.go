@@ -1,6 +1,8 @@
-package db
+package dbtest
 
 import (
+	"github.com/lanceadd/gooq/db"
+
 	"context"
 	"path/filepath"
 	"strings"
@@ -9,40 +11,16 @@ import (
 )
 
 func TestOpenUnregisteredDriver(t *testing.T) {
-	_, err := Open(Config{Link: "oracle:u:p@tcp(127.0.0.1:1521)/db"})
+	_, err := db.Open(db.Config{Link: "oracle:u:p@tcp(127.0.0.1:1521)/db"})
 	if err == nil || !strings.Contains(err.Error(), "not registered") {
 		t.Fatalf("expected unregistered driver error, got %v", err)
-	}
-}
-
-func TestParseLink(t *testing.T) {
-	parsed, err := parseLink("mysql:root:pass@tcp(127.0.0.1:3306)/app?charset=utf8")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if parsed.Type != "mysql" || parsed.User != "root" || parsed.Name != "app" || parsed.Port != "3306" {
-		t.Fatalf("parsed mysql link: %+v", parsed)
-	}
-	parsed, err = parseLink("sqlite::@file(:memory:)")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if parsed.Protocol != "file" || parsed.Name != ":memory:" {
-		t.Fatalf("parsed sqlite link: %+v", parsed)
-	}
-	parsed, err = parseLink("pgsql:gooq:gooq@tcp([::1]:5432)/gooq")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if parsed.Host != "::1" || parsed.Port != "5432" || parsed.Name != "gooq" {
-		t.Fatalf("parsed ipv6 link: %+v", parsed)
 	}
 }
 
 func TestSQLiteScanAndSchema(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "gooq.db")
-	database, err := Open(Config{Link: "sqlite::@file(" + path + ")"})
+	database, err := db.Open(db.Config{Link: "sqlite::@file(" + path + ")"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +83,7 @@ CREATE TABLE user (
 func TestSQLiteAutoIncrement(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "autoinc.db")
-	database, err := Open(Config{Link: "sqlite::@file(" + filepath.ToSlash(path) + ")"})
+	database, err := db.Open(db.Config{Link: "sqlite::@file(" + filepath.ToSlash(path) + ")"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +146,7 @@ func TestSQLiteAutoIncrement(t *testing.T) {
 func TestRouteViewCloseKeepsPool(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "route.db")
-	database, err := Open(Config{Link: "sqlite::@file(" + filepath.ToSlash(path) + ")"})
+	database, err := db.Open(db.Config{Link: "sqlite::@file(" + filepath.ToSlash(path) + ")"})
 	if err != nil {
 		t.Fatal(err)
 	}

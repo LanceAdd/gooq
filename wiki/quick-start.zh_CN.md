@@ -8,6 +8,8 @@
 go get github.com/lanceadd/gooq@latest
 ```
 
+驱动包（`github.com/lanceadd/gooq/drivers/<db>`）是独立模块：导入哪个驱动就用 `go get github.com/lanceadd/gooq/drivers/<db>@latest` 添加，或在写入 import 后执行 `go mod tidy`。
+
 ## 1. 生成表对象
 
 ```bash

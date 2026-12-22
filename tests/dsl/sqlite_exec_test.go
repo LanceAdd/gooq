@@ -1,6 +1,8 @@
-package dsl
+package dsltest
 
 import (
+	"github.com/lanceadd/gooq/dsl"
+
 	"context"
 	"path/filepath"
 	"strings"
@@ -35,11 +37,11 @@ func TestSQLiteOffsetAndNowExecute(t *testing.T) {
 	item := gooq.NewTableBase(&gooq.TableMeta{TableName: "item", Fields: []gooq.FieldMeta{{ColumnName: "id", LocalType: gooq.LocalTypeInt64, Primary: true}}})
 	id := gooq.NewFieldAt[int64](item, "id")
 	var got int64
-	err = Select(id).From(item).OrderAsc(id).Offset(1).DB("sqlite-offset").Value(ctx, &got)
+	err = dsl.Select(id).From(item).OrderAsc(id).Offset(1).DB("sqlite-offset").Value(ctx, &got)
 	if err != nil || got != 2 {
 		t.Fatalf("offset value %d %v", got, err)
 	}
-	sqlText, args, err := Select(sqlite.CurrentTimestamp()).From(item).DB("sqlite-offset").ToSql(sqlite.Spec{})
+	sqlText, args, err := dsl.Select(sqlite.CurrentTimestamp()).From(item).DB("sqlite-offset").ToSql(sqlite.Spec{})
 	if err != nil || !strings.Contains(sqlText, "CURRENT_TIMESTAMP") {
 		t.Fatalf("now sql %s %v", sqlText, err)
 	}
@@ -51,7 +53,7 @@ func TestSQLiteOffsetAndNowExecute(t *testing.T) {
 }
 
 func TestGroupConcatOrderArgs(t *testing.T) {
-	sqlText, args, err := Select(mysql.GroupConcat(mysql.GroupConcatOptions{
+	sqlText, args, err := dsl.Select(mysql.GroupConcat(mysql.GroupConcatOptions{
 		Field:   testUser.Name,
 		OrderBy: []gooq.Expression{testUser.Name.Eq("a")},
 	})).From(testUser).Where(testUser.Id.Eq(int64(1))).ToSql(mysql.Spec{})

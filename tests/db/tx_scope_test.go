@@ -1,15 +1,17 @@
-package db
+package dbtest
 
 import (
+	"github.com/lanceadd/gooq/db"
+
 	"context"
 	"errors"
 	"path/filepath"
 	"testing"
 )
 
-func openFileDB(t *testing.T, path string) *DB {
+func openFileDB(t *testing.T, path string) *db.DB {
 	t.Helper()
-	database, err := Open(Config{Link: "sqlite::@file(" + filepath.ToSlash(path) + ")"})
+	database, err := db.Open(db.Config{Link: "sqlite::@file(" + filepath.ToSlash(path) + ")"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -21,14 +23,14 @@ func openFileDB(t *testing.T, path string) *DB {
 	return database
 }
 
-func createEvents(t *testing.T, database *DB) {
+func createEvents(t *testing.T, database *db.DB) {
 	t.Helper()
 	if _, err := database.Exec(context.Background(), `CREATE TABLE events (id INTEGER)`); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func countEvents(t *testing.T, database *DB) int64 {
+func countEvents(t *testing.T, database *db.DB) int64 {
 	t.Helper()
 	var n int64
 	if err := database.Value(context.Background(), &n, `SELECT COUNT(*) FROM events`); err != nil {
@@ -45,7 +47,7 @@ func TestOpenTransactionsStayOnTheirPool(t *testing.T) {
 	createEvents(t, b)
 	ctx := context.Background()
 
-	err := a.Transaction(ctx, func(txctx context.Context, tx *Tx) error {
+	err := a.Transaction(ctx, func(txctx context.Context, tx *db.Tx) error {
 		if _, err := b.Exec(txctx, `INSERT INTO events(id) VALUES (1)`); err != nil {
 			return err
 		}
@@ -58,8 +60,8 @@ func TestOpenTransactionsStayOnTheirPool(t *testing.T) {
 		t.Fatalf("a=%d b=%d", countEvents(t, a), countEvents(t, b))
 	}
 
-	err = a.Transaction(ctx, func(txctx context.Context, tx *Tx) error {
-		joined := WithTx(context.Background(), tx)
+	err = a.Transaction(ctx, func(txctx context.Context, tx *db.Tx) error {
+		joined := db.WithTx(context.Background(), tx)
 		if _, err := a.Exec(joined, `INSERT INTO events(id) VALUES (2)`); err != nil {
 			return err
 		}
@@ -79,11 +81,11 @@ func TestOpenTransactionsStayOnTheirPool(t *testing.T) {
 func TestNestedSavepointKeepsOuterTx(t *testing.T) {
 	database := openFileDB(t, filepath.Join(t.TempDir(), "nested.db"))
 	createEvents(t, database)
-	err := database.Transaction(context.Background(), func(ctx context.Context, tx *Tx) error {
+	err := database.Transaction(context.Background(), func(ctx context.Context, tx *db.Tx) error {
 		if _, err := tx.Exec(ctx, `INSERT INTO events(id) VALUES (1)`); err != nil {
 			return err
 		}
-		err := tx.Transaction(ctx, func(inner context.Context, innerTx *Tx) error {
+		err := tx.Transaction(ctx, func(inner context.Context, innerTx *db.Tx) error {
 			if database.TxFromContext(inner) != tx || innerTx != tx {
 				return errors.New("nested ctx lost the outer transaction")
 			}
@@ -112,8 +114,8 @@ func TestNestedSavepointKeepsOuterTx(t *testing.T) {
 func TestRequiresNewRestoresOuterTx(t *testing.T) {
 	database := openFileDB(t, filepath.Join(t.TempDir(), "new.db"))
 	createEvents(t, database)
-	err := database.Transaction(context.Background(), func(ctx context.Context, tx *Tx) error {
-		err := database.TransactionWithOptions(ctx, TxOptions{Propagation: PropagationRequiresNew}, func(inner context.Context, tx2 *Tx) error {
+	err := database.Transaction(context.Background(), func(ctx context.Context, tx *db.Tx) error {
+		err := database.TransactionWithOptions(ctx, db.TxOptions{Propagation: db.PropagationRequiresNew}, func(inner context.Context, tx2 *db.Tx) error {
 			if tx2 == nil || tx2 == tx || database.TxFromContext(inner) != tx2 {
 				return errors.New("inner context does not carry the new transaction")
 			}
@@ -144,9 +146,9 @@ func TestNotSupportedUsesOwnConnection(t *testing.T) {
 	b := openFileDB(t, filepath.Join(dir, "b.db"))
 	createEvents(t, a)
 	createEvents(t, b)
-	err := b.Transaction(context.Background(), func(bctx context.Context, btx *Tx) error {
-		return a.Transaction(bctx, func(actx context.Context, atx *Tx) error {
-			err := a.TransactionWithOptions(actx, TxOptions{Propagation: PropagationNotSupported}, func(inner context.Context, tx *Tx) error {
+	err := b.Transaction(context.Background(), func(bctx context.Context, btx *db.Tx) error {
+		return a.Transaction(bctx, func(actx context.Context, atx *db.Tx) error {
+			err := a.TransactionWithOptions(actx, db.TxOptions{Propagation: db.PropagationNotSupported}, func(inner context.Context, tx *db.Tx) error {
 				if tx != nil || a.TxFromContext(inner) != nil {
 					return errors.New("not supported still saw this pool's transaction")
 				}
@@ -180,7 +182,7 @@ func TestSQLiteSchemaAndMasterJoinTransaction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = database.Transaction(context.Background(), func(ctx context.Context, tx *Tx) error {
+	err = database.Transaction(context.Background(), func(ctx context.Context, tx *db.Tx) error {
 		if _, err := view.Exec(ctx, `INSERT INTO events(id) VALUES (1)`); err != nil {
 			return err
 		}
@@ -201,27 +203,27 @@ func TestRegisteredGroupsDoNotShareTransactions(t *testing.T) {
 	dir := t.TempDir()
 	ordersLink := "sqlite::@file(" + filepath.ToSlash(filepath.Join(dir, "orders.db")) + ")"
 	reportLink := "sqlite::@file(" + filepath.ToSlash(filepath.Join(dir, "report.db")) + ")"
-	if err := SetConfig("orders", Config{Link: ordersLink}); err != nil {
+	if err := db.SetConfig("orders", db.Config{Link: ordersLink}); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetConfig("report", Config{Link: reportLink}); err != nil {
+	if err := db.SetConfig("report", db.Config{Link: reportLink}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_ = RemoveConfig("orders")
-		_ = RemoveConfig("report")
+		_ = db.RemoveConfig("orders")
+		_ = db.RemoveConfig("report")
 	})
-	orders, err := Instance("orders")
+	orders, err := db.Instance("orders")
 	if err != nil {
 		t.Fatal(err)
 	}
-	report, err := Instance("report")
+	report, err := db.Instance("report")
 	if err != nil {
 		t.Fatal(err)
 	}
 	createEvents(t, orders)
 	createEvents(t, report)
-	err = orders.Transaction(context.Background(), func(ctx context.Context, tx *Tx) error {
+	err = orders.Transaction(context.Background(), func(ctx context.Context, tx *db.Tx) error {
 		if _, err := report.Exec(ctx, `INSERT INTO events(id) VALUES (1)`); err != nil {
 			return err
 		}
@@ -238,18 +240,18 @@ func TestRegisteredGroupsDoNotShareTransactions(t *testing.T) {
 func TestConcurrentDefaultGroupTransactionsAreDistinct(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "default.db")
 	link := "sqlite::@file(" + filepath.ToSlash(path) + ")"
-	if err := SetConfig(DefaultGroupName, Config{Link: link}); err != nil {
+	if err := db.SetConfig(db.DefaultGroupName, db.Config{Link: link}); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = RemoveConfig(DefaultGroupName) })
-	database, err := Instance()
+	t.Cleanup(func() { _ = db.RemoveConfig(db.DefaultGroupName) })
+	database, err := db.Instance()
 	if err != nil {
 		t.Fatal(err)
 	}
 	createEvents(t, database)
 
 	type result struct {
-		tx  *Tx
+		tx  *db.Tx
 		err error
 	}
 	started := make(chan result, 2)
@@ -259,7 +261,7 @@ func TestConcurrentDefaultGroupTransactionsAreDistinct(t *testing.T) {
 	firstDone := make(chan struct{})
 	go func() {
 		defer close(firstDone)
-		err := database.Transaction(context.Background(), func(ctx context.Context, tx *Tx) error {
+		err := database.Transaction(context.Background(), func(ctx context.Context, tx *db.Tx) error {
 			if database.TxFromContext(ctx) != tx {
 				return errors.New("first ctx lost its transaction")
 			}
@@ -276,7 +278,7 @@ func TestConcurrentDefaultGroupTransactionsAreDistinct(t *testing.T) {
 	}()
 	go func() {
 		defer close(secondDone)
-		err := database.Transaction(context.Background(), func(ctx context.Context, tx *Tx) error {
+		err := database.Transaction(context.Background(), func(ctx context.Context, tx *db.Tx) error {
 			if database.TxFromContext(ctx) != tx {
 				return errors.New("second ctx lost its transaction")
 			}
@@ -309,7 +311,7 @@ func TestConcurrentDefaultGroupTransactionsAreDistinct(t *testing.T) {
 		t.Fatalf("count %d", countEvents(t, database))
 	}
 
-	err = database.Transaction(context.Background(), func(ctx context.Context, tx *Tx) error {
+	err = database.Transaction(context.Background(), func(ctx context.Context, tx *db.Tx) error {
 		if _, err := tx.Exec(ctx, `INSERT INTO events(id) VALUES (2)`); err != nil {
 			return err
 		}

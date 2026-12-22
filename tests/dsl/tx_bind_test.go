@@ -1,6 +1,8 @@
-package dsl
+package dsltest
 
 import (
+	"github.com/lanceadd/gooq/dsl"
+
 	"context"
 	"errors"
 	"path/filepath"
@@ -48,10 +50,10 @@ func TestExplicitTxBindsOpenDatabase(t *testing.T) {
 	name := gooq.NewFieldAt[string](item, "name")
 
 	err = opened.Transaction(ctx, func(txctx context.Context, tx *db.Tx) error {
-		if _, err = Insert(item).Columns(id, name).Values(int64(1), "from-ctx").Exec(txctx); err != nil {
+		if _, err = dsl.Insert(item).Columns(id, name).Values(int64(1), "from-ctx").Exec(txctx); err != nil {
 			return err
 		}
-		if _, err = Insert(item).Columns(id, name).Values(int64(1), "from-tx").Tx(tx).Exec(txctx); err != nil {
+		if _, err = dsl.Insert(item).Columns(id, name).Values(int64(1), "from-tx").Tx(tx).Exec(txctx); err != nil {
 			return err
 		}
 		return errors.New("rollback open")
@@ -70,16 +72,16 @@ func TestExplicitTxBindsOpenDatabase(t *testing.T) {
 		t.Fatalf("registered=%d open=%d", registeredCount, openCount)
 	}
 
-	sqlText, _, err := Update(item).Set(name, "x").Tx(nil).ToSql(sqlite.Spec{})
+	sqlText, _, err := dsl.Update(item).Set(name, "x").Tx(nil).ToSql(sqlite.Spec{})
 	if err != nil || sqlText == "" {
 		t.Fatalf("Tx(nil) sql %q err %v", sqlText, err)
 	}
 	err = opened.Transaction(ctx, func(txctx context.Context, tx *db.Tx) error {
-		sqlText, _, err = Update(item).Set(name, "x").Tx(tx).DB("other").ToSql(sqlite.Spec{})
+		sqlText, _, err = dsl.Update(item).Set(name, "x").Tx(tx).DB("other").ToSql(sqlite.Spec{})
 		if err == nil || sqlText != "" || !strings.Contains(err.Error(), "does not match DB") {
 			return errors.New("ToSql accepted a mismatched group")
 		}
-		if _, err = Update(item).Set(name, "x").Tx(tx).DB("other").Exec(txctx); err == nil || !strings.Contains(err.Error(), "does not match DB") {
+		if _, err = dsl.Update(item).Set(name, "x").Tx(tx).DB("other").Exec(txctx); err == nil || !strings.Contains(err.Error(), "does not match DB") {
 			return errors.New("Exec accepted a mismatched group")
 		}
 		return nil

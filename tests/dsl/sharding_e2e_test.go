@@ -1,6 +1,8 @@
-package dsl
+package dsltest
 
 import (
+	"github.com/lanceadd/gooq/dsl"
+
 	"context"
 	"strings"
 	"testing"
@@ -35,12 +37,12 @@ func TestShardingSQLiteCRUD(t *testing.T) {
 		Fields:    shardUserFields,
 	}, "")
 
-	insert := Insert(u).Columns(u.Id, u.Name).Values(int64(0), "ada").ShardBy(int64(0)).DB(group)
+	insert := dsl.Insert(u).Columns(u.Id, u.Name).Values(int64(0), "ada").ShardBy(int64(0)).DB(group)
 	if _, err = insert.Exec(ctx); err != nil {
 		t.Fatal(err)
 	}
 	var name string
-	query := Select(u.Name).From(u).Where(u.Id.Eq(int64(0))).ShardBy(int64(0)).DB(group)
+	query := dsl.Select(u.Name).From(u).Where(u.Id.Eq(int64(0))).ShardBy(int64(0)).DB(group)
 	if err = query.Value(ctx, &name); err != nil {
 		t.Fatal(err)
 	}
@@ -51,11 +53,11 @@ func TestShardingSQLiteCRUD(t *testing.T) {
 		t.Fatalf("user_01 rows %d", got)
 	}
 
-	update := Update(u).Set(u.Name, "ada2").Where(u.Id.Eq(int64(0))).ShardBy(int64(0)).DB(group)
+	update := dsl.Update(u).Set(u.Name, "ada2").Where(u.Id.Eq(int64(0))).ShardBy(int64(0)).DB(group)
 	if _, err = update.Exec(ctx); err != nil {
 		t.Fatal(err)
 	}
-	query = Select(u.Name).From(u).Where(u.Id.Eq(int64(0))).ShardBy(int64(0)).DB(group)
+	query = dsl.Select(u.Name).From(u).Where(u.Id.Eq(int64(0))).ShardBy(int64(0)).DB(group)
 	if err = query.Value(ctx, &name); err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +65,7 @@ func TestShardingSQLiteCRUD(t *testing.T) {
 		t.Fatalf("name %q", name)
 	}
 
-	del := Delete(u).Where(u.Id.Eq(int64(0))).ShardBy(int64(0)).DB(group)
+	del := dsl.Delete(u).Where(u.Id.Eq(int64(0))).ShardBy(int64(0)).DB(group)
 	if _, err = del.Exec(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +74,7 @@ func TestShardingSQLiteCRUD(t *testing.T) {
 	}
 
 	before := countRows(t, database, "user_00") + countRows(t, database, "user_01")
-	missing := Insert(u).Columns(u.Id, u.Name).Values(int64(0), "nope").DB(group)
+	missing := dsl.Insert(u).Columns(u.Id, u.Name).Values(int64(0), "nope").DB(group)
 	if _, err = missing.Exec(ctx); err == nil || !strings.Contains(err.Error(), "ShardBy is required") {
 		t.Fatalf("err %v", err)
 	}
@@ -81,7 +83,7 @@ func TestShardingSQLiteCRUD(t *testing.T) {
 	}
 
 	fixed := u.Physical("user_01")
-	physical := Insert(fixed).Columns(fixed.Id, fixed.Name).Values(int64(1), "bob").DB(group)
+	physical := dsl.Insert(fixed).Columns(fixed.Id, fixed.Name).Values(int64(1), "bob").DB(group)
 	if _, err = physical.Exec(ctx); err != nil {
 		t.Fatal(err)
 	}

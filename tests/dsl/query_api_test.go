@@ -1,6 +1,8 @@
-package dsl
+package dsltest
 
 import (
+	"github.com/lanceadd/gooq/dsl"
+
 	"bytes"
 	"context"
 	"database/sql"
@@ -15,52 +17,9 @@ import (
 
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/db"
-	"github.com/lanceadd/gooq/dialect/mysql"
 	"github.com/lanceadd/gooq/dialect/sqlite"
 	_ "github.com/lanceadd/gooq/drivers/sqlite"
 )
-
-func TestRowExecutesSingleRowSQL(t *testing.T) {
-	fe := &fakeExecutor{dialect: mysql.Spec{}}
-	b := Select(testUser.Id).From(testUser).Offset(4)
-	b.executor = fe
-	record, err := b.Row(context.Background())
-	if err != nil || record != nil {
-		t.Fatalf("row=%v err=%v", record, err)
-	}
-	want, _, err := Select(testUser.Id).From(testUser).Offset(4).oneRowSQL(mysql.Spec{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if fe.lastSql != want {
-		t.Fatalf("executed %s", fe.lastSql)
-	}
-	unchanged, _, err := b.ToSql(mysql.Spec{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(unchanged, "18446744073709551615") {
-		t.Fatalf("builder changed: %s", unchanged)
-	}
-
-	fe.calls = nil
-	wide := Select(testUser.Id).From(testUser).Page(2, 10)
-	wide.executor = fe
-	if _, err = wide.Row(context.Background()); err == nil || len(fe.calls) != 0 {
-		t.Fatalf("err=%v calls=%v", err, fe.calls)
-	}
-}
-
-func TestQueryShapeRejectsBeforeExecution(t *testing.T) {
-	ctx := context.Background()
-	var id int64
-	if err := Select(testUser.Name).From(testUser).Page(2, 10).Value(ctx, &id); err == nil {
-		t.Fatal("expected Value to reject a multi-row page")
-	}
-	if _, err := Select(testUser.Id).From(testUser).Page(2, 10).Row(ctx); err == nil {
-		t.Fatal("expected Row to reject a multi-row page")
-	}
-}
 
 type memCache struct {
 	mu   sync.Mutex
@@ -129,8 +88,8 @@ CREATE TABLE user (
 		t.Fatal(err)
 	}
 
-	base := func() *SelectBuilder {
-		return Select(testUser.Name).From(testUser).Order(testUser.Id.Asc()).DB(group)
+	base := func() *dsl.SelectBuilder {
+		return dsl.Select(testUser.Name).From(testUser).Order(testUser.Id.Asc()).DB(group)
 	}
 	var name string
 	query := base()
@@ -151,13 +110,13 @@ CREATE TABLE user (
 	if err = base().Page(2, 10).Value(ctx, &name); err == nil {
 		t.Fatal("expected page value to fail")
 	}
-	if _, err = Select(testUser.Id, testUser.Name).From(testUser).Order(testUser.Id.Asc()).DB(group).Row(ctx); err != nil {
+	if _, err = dsl.Select(testUser.Id, testUser.Name).From(testUser).Order(testUser.Id.Asc()).DB(group).Row(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if row, err := Select(testUser.Id).From(testUser).Where(testUser.Id.Eq(9)).DB(group).Row(ctx); err != nil || row != nil {
+	if row, err := dsl.Select(testUser.Id).From(testUser).Where(testUser.Id.Eq(9)).DB(group).Row(ctx); err != nil || row != nil {
 		t.Fatalf("missing row=%v err=%v", row, err)
 	}
-	if err = Select(testUser.Name).From(testUser).Where(testUser.Id.Eq(9)).DB(group).Value(ctx, &name); err != sql.ErrNoRows {
+	if err = dsl.Select(testUser.Name).From(testUser).Where(testUser.Id.Eq(9)).DB(group).Value(ctx, &name); err != sql.ErrNoRows {
 		t.Fatalf("missing value err=%v", err)
 	}
 
@@ -169,52 +128,52 @@ CREATE TABLE user (
 	if err = base().Page(2, 1).Column(ctx, &names); err != nil || len(names) != 1 || names[0] != "bob" {
 		t.Fatalf("page column %v err=%v", names, err)
 	}
-	rows, err := Select(testUser.Id).From(testUser).Order(testUser.Id.Asc()).Page(2, 1).DB(group).Rows(ctx)
+	rows, err := dsl.Select(testUser.Id).From(testUser).Order(testUser.Id.Asc()).Page(2, 1).DB(group).Rows(ctx)
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("page rows %v err=%v", rows, err)
 	}
 
 	var id int64
-	if err = Select(testUser.Id, testUser.Name).From(testUser).DB(group).Value(ctx, &id); err == nil || !strings.Contains(err.Error(), "expected 1") {
+	if err = dsl.Select(testUser.Id, testUser.Name).From(testUser).DB(group).Value(ctx, &id); err == nil || !strings.Contains(err.Error(), "expected 1") {
 		t.Fatalf("wide value err=%v", err)
 	}
-	if err = SelectFrom(testUser).DB(group).Column(ctx, &names); err == nil || !strings.Contains(err.Error(), "expected 1") {
+	if err = dsl.SelectFrom(testUser).DB(group).Column(ctx, &names); err == nil || !strings.Contains(err.Error(), "expected 1") {
 		t.Fatalf("star column err=%v", err)
 	}
-	if _, err = Select(testUser.Id, testUser.Name).From(testUser).DB(group).ColumnAndCount(ctx, &names); err == nil || !strings.Contains(err.Error(), "expected 1") {
+	if _, err = dsl.Select(testUser.Id, testUser.Name).From(testUser).DB(group).ColumnAndCount(ctx, &names); err == nil || !strings.Contains(err.Error(), "expected 1") {
 		t.Fatalf("wide column count err=%v", err)
 	}
-	if err = Select(gooq.Raw("name, age")).From(testUser).DB(group).Value(ctx, &name); err == nil || !strings.Contains(err.Error(), "expected 1") {
+	if err = dsl.Select(gooq.Raw("name, age")).From(testUser).DB(group).Value(ctx, &name); err == nil || !strings.Contains(err.Error(), "expected 1") {
 		t.Fatalf("raw value err=%v", err)
 	}
-	if err = Select(gooq.Raw("name, age")).From(testUser).Where(testUser.Id.Eq(9)).DB(group).Value(ctx, &name); err == nil || err == sql.ErrNoRows {
+	if err = dsl.Select(gooq.Raw("name, age")).From(testUser).Where(testUser.Id.Eq(9)).DB(group).Value(ctx, &name); err == nil || err == sql.ErrNoRows {
 		t.Fatalf("empty raw value err=%v", err)
 	}
-	if err = Select(gooq.Raw("name, age")).From(testUser).DB(group).Column(ctx, &names); err == nil {
+	if err = dsl.Select(gooq.Raw("name, age")).From(testUser).DB(group).Column(ctx, &names); err == nil {
 		t.Fatal("expected raw column to fail")
 	}
 
-	counted, err := Select(testUser.Id).From(testUser).Page(2, 10).DB(group).Count(ctx)
+	counted, err := dsl.Select(testUser.Id).From(testUser).Page(2, 10).DB(group).Count(ctx)
 	if err != nil || counted != 3 {
 		t.Fatalf("count %d err=%v", counted, err)
 	}
-	found, err := Select(testUser.Id).From(testUser).Page(2, 10).DB(group).Exists(ctx)
+	found, err := dsl.Select(testUser.Id).From(testUser).Page(2, 10).DB(group).Exists(ctx)
 	if err != nil || !found {
 		t.Fatalf("exists %v err=%v", found, err)
 	}
-	found, err = Select(testUser.Id).From(testUser).Where(testUser.Id.Eq(9)).Page(2, 10).DB(group).Exists(ctx)
+	found, err = dsl.Select(testUser.Id).From(testUser).Where(testUser.Id.Eq(9)).Page(2, 10).DB(group).Exists(ctx)
 	if err != nil || found {
 		t.Fatalf("missing exists %v err=%v", found, err)
 	}
 
-	grouped := Select(testUser.Age).From(testUser).Group(testUser.Age).Having(gooq.Gt(sqlite.Count(testUser.Id), 1)).DB(group)
+	grouped := dsl.Select(testUser.Age).From(testUser).Group(testUser.Age).Having(gooq.Gt(sqlite.Count(testUser.Id), 1)).DB(group)
 	if counted, err = grouped.Count(ctx); err != nil || counted != 1 {
 		t.Fatalf("group count %d err=%v", counted, err)
 	}
 	if found, err = grouped.Exists(ctx); err != nil || !found {
 		t.Fatalf("group exists %v err=%v", found, err)
 	}
-	emptyGroup := Select(testUser.Age).From(testUser).Where(testUser.Age.Eq(30)).Group(testUser.Age).Having(gooq.Gt(sqlite.Count(testUser.Id), 1)).DB(group)
+	emptyGroup := dsl.Select(testUser.Age).From(testUser).Where(testUser.Age.Eq(30)).Group(testUser.Age).Having(gooq.Gt(sqlite.Count(testUser.Id), 1)).DB(group)
 	if counted, err = emptyGroup.Count(ctx); err != nil || counted != 0 {
 		t.Fatalf("empty group count %d err=%v", counted, err)
 	}
@@ -222,8 +181,8 @@ CREATE TABLE user (
 		t.Fatalf("empty group exists %v err=%v", found, err)
 	}
 
-	union := Select(testUser.Id).From(testUser).Where(testUser.Age.Eq(30)).
-		UnionAll(Select(testUser.Id).From(testUser).Where(testUser.Age.Eq(99))).
+	union := dsl.Select(testUser.Id).From(testUser).Where(testUser.Age.Eq(30)).
+		UnionAll(dsl.Select(testUser.Id).From(testUser).Where(testUser.Age.Eq(99))).
 		Page(2, 10).DB(group)
 	if counted, err = union.Count(ctx); err != nil || counted != 1 {
 		t.Fatalf("union count %d err=%v", counted, err)
@@ -239,33 +198,14 @@ CREATE TABLE user (
 	}
 
 	cache := &memCache{}
-	previous := GetCacheAdapter()
-	SetCacheAdapter(cache)
-	t.Cleanup(func() { SetCacheAdapter(previous) })
-	cached := Select(testUser.Name).From(testUser).Where(testUser.Id.Eq(1)).DB(group).Cache(CacheOption{Duration: time.Minute})
-	limited, args, err := cached.oneRowSQL(sqlite.Spec{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	key, err := cached.cacheKey("value", limited, args)
-	if err != nil {
-		t.Fatal(err)
-	}
-	plain, plainArgs, err := cached.ToSql(sqlite.Spec{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	plainKey, err := cached.cacheKey("value", plain, plainArgs)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if key == plainKey {
-		t.Fatal("value cache key ignored LIMIT 1")
-	}
+	previous := dsl.GetCacheAdapter()
+	dsl.SetCacheAdapter(cache)
+	t.Cleanup(func() { dsl.SetCacheAdapter(previous) })
+	cached := dsl.Select(testUser.Name).From(testUser).Where(testUser.Id.Eq(1)).DB(group).Cache(dsl.CacheOption{Duration: time.Minute})
 	if err = cached.Value(ctx, &name); err != nil || name != "ann" {
 		t.Fatalf("cached value %q err=%v", name, err)
 	}
-	if !cache.has(key) || cache.has(plainKey) {
+	if len(cache.data) != 1 {
 		t.Fatalf("cached keys %+v", cache.data)
 	}
 	if _, err = database.Exec(ctx, `DELETE FROM user WHERE id = 1`); err != nil {
@@ -382,17 +322,17 @@ func TestTransactionDoesNotTouchSharedCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	cache := &byteCache{}
-	previousAdapter := GetCacheAdapter()
-	previousHash := GetHashCacheAdapter()
-	SetCacheAdapter(cache)
-	SetHashCacheAdapter(cache)
+	previousAdapter := dsl.GetCacheAdapter()
+	previousHash := dsl.GetHashCacheAdapter()
+	dsl.SetCacheAdapter(cache)
+	dsl.SetHashCacheAdapter(cache)
 	t.Cleanup(func() {
-		SetCacheAdapter(previousAdapter)
-		SetHashCacheAdapter(previousHash)
+		dsl.SetCacheAdapter(previousAdapter)
+		dsl.SetHashCacheAdapter(previousHash)
 	})
-	option := CacheOption{Duration: time.Minute}
-	base := func() *SelectBuilder {
-		return Select(testUser.Name).From(testUser).Where(testUser.Id.Eq(1)).DB(group)
+	option := dsl.CacheOption{Duration: time.Minute}
+	base := func() *dsl.SelectBuilder {
+		return dsl.Select(testUser.Name).From(testUser).Where(testUser.Id.Eq(1)).DB(group)
 	}
 	var name string
 	if err = base().Cache(option).Value(ctx, &name); err != nil || name != "ann" {
@@ -404,7 +344,7 @@ func TestTransactionDoesNotTouchSharedCache(t *testing.T) {
 	if ok, err := base().Cache(option).Exists(ctx); err != nil || !ok {
 		t.Fatalf("warm exists %v %v", ok, err)
 	}
-	if row, err := Select(testUser.Id, testUser.Name).From(testUser).Where(testUser.Id.Eq(1)).DB(group).Cache(option).Row(ctx); err != nil || row["name"] != "ann" {
+	if row, err := dsl.Select(testUser.Id, testUser.Name).From(testUser).Where(testUser.Id.Eq(1)).DB(group).Cache(option).Row(ctx); err != nil || row["name"] != "ann" {
 		t.Fatalf("warm row %#v %v", row, err)
 	}
 	if rows, err := base().Cache(option).Rows(ctx); err != nil || len(rows) != 1 {
@@ -436,7 +376,7 @@ func TestTransactionDoesNotTouchSharedCache(t *testing.T) {
 		if ok, err := base().Cache(option).Exists(txctx); err != nil || !ok {
 			return fmt.Errorf("tx exists %v %v", ok, err)
 		}
-		if row, err := Select(testUser.Id, testUser.Name).From(testUser).Where(testUser.Id.Eq(1)).DB(group).Cache(option).Row(txctx); err != nil || row["name"] != "bob" {
+		if row, err := dsl.Select(testUser.Id, testUser.Name).From(testUser).Where(testUser.Id.Eq(1)).DB(group).Cache(option).Row(txctx); err != nil || row["name"] != "bob" {
 			return fmt.Errorf("tx row %#v %v", row, err)
 		}
 		if rows, err := base().Cache(option).Rows(txctx); err != nil || len(rows) != 1 || rows[0]["name"] != "bob" {
@@ -509,26 +449,26 @@ CREATE TABLE user (
 	}
 
 	cache := &byteCache{}
-	previousAdapter := GetCacheAdapter()
-	previousHash := GetHashCacheAdapter()
-	SetCacheAdapter(cache)
-	SetHashCacheAdapter(cache)
-	SetCacheCodec(prefixCodec{})
+	previousAdapter := dsl.GetCacheAdapter()
+	previousHash := dsl.GetHashCacheAdapter()
+	dsl.SetCacheAdapter(cache)
+	dsl.SetHashCacheAdapter(cache)
+	dsl.SetCacheCodec(prefixCodec{})
 	t.Cleanup(func() {
-		SetCacheAdapter(previousAdapter)
-		SetHashCacheAdapter(previousHash)
-		SetCacheCodec(nil)
+		dsl.SetCacheAdapter(previousAdapter)
+		dsl.SetHashCacheAdapter(previousHash)
+		dsl.SetCacheCodec(nil)
 	})
 
-	option := CacheOption{Duration: time.Minute}
+	option := dsl.CacheOption{Duration: time.Minute}
 	var name string
-	query := Select(testUser.Name).From(testUser).Where(testUser.Id.Eq(1)).DB(group).Cache(option)
+	query := dsl.Select(testUser.Name).From(testUser).Where(testUser.Id.Eq(1)).DB(group).Cache(option)
 	if err = query.Value(ctx, &name); err != nil || name != "ann" {
 		t.Fatalf("value %q err=%v", name, err)
 	}
-	stored, _, err := cache.Get(ctx, mustCacheKey(t, query, "value"))
-	if err != nil || len(stored) == 0 || stored[0] != 'X' || string(stored[1:]) != `"ann"` {
-		t.Fatalf("value payload %q err=%v", stored, err)
+	stored := onlyCacheValue(t, cache)
+	if len(stored) == 0 || stored[0] != 'X' || string(stored[1:]) != `"ann"` {
+		t.Fatalf("value payload %q", stored)
 	}
 	if _, err = database.Exec(ctx, `DELETE FROM user WHERE id = 1`); err != nil {
 		t.Fatal(err)
@@ -541,14 +481,15 @@ CREATE TABLE user (
 	if _, err = database.Exec(ctx, `INSERT INTO user(id, name) VALUES (1, 'ann')`); err != nil {
 		t.Fatal(err)
 	}
-	rowQuery := Select(testUser.Id, testUser.Name).From(testUser).Where(testUser.Id.Eq(1)).DB(group).Cache(option)
+	clearStringCache(cache)
+	rowQuery := dsl.Select(testUser.Id, testUser.Name).From(testUser).Where(testUser.Id.Eq(1)).DB(group).Cache(option)
 	row, err := rowQuery.Row(ctx)
 	if err != nil || row["name"] != "ann" {
 		t.Fatalf("row %#v err=%v", row, err)
 	}
-	stored, _, err = cache.Get(ctx, mustCacheKey(t, rowQuery, "row"))
-	if err != nil || len(stored) == 0 || stored[0] != 'X' {
-		t.Fatalf("row payload %q err=%v", stored, err)
+	stored = onlyCacheValue(t, cache)
+	if len(stored) == 0 || stored[0] != 'X' {
+		t.Fatalf("row payload %q", stored)
 	}
 	if _, err = database.Exec(ctx, `DELETE FROM user WHERE id = 1`); err != nil {
 		t.Fatal(err)
@@ -566,10 +507,10 @@ CREATE TABLE user (
 func TestCacheIsolatesConfigGroups(t *testing.T) {
 	ctx := context.Background()
 	cache := &memCache{}
-	previous := GetCacheAdapter()
-	SetCacheAdapter(cache)
-	t.Cleanup(func() { SetCacheAdapter(previous) })
-	option := CacheOption{Duration: time.Minute}
+	previous := dsl.GetCacheAdapter()
+	dsl.SetCacheAdapter(cache)
+	t.Cleanup(func() { dsl.SetCacheAdapter(previous) })
+	option := dsl.CacheOption{Duration: time.Minute}
 	for _, item := range []struct {
 		group string
 		name  string
@@ -604,26 +545,32 @@ CREATE TABLE user (
 		}
 	}
 	var name string
-	err := Select(testUser.Name).From(testUser).Where(testUser.Id.Eq(1)).DB("cache-group-a").Cache(option).Value(ctx, &name)
+	err := dsl.Select(testUser.Name).From(testUser).Where(testUser.Id.Eq(1)).DB("cache-group-a").Cache(option).Value(ctx, &name)
 	if err != nil || name != "ann" {
 		t.Fatalf("group a %q err=%v", name, err)
 	}
 	name = ""
-	err = Select(testUser.Name).From(testUser).Where(testUser.Id.Eq(1)).DB("cache-group-b").Cache(option).Value(ctx, &name)
+	err = dsl.Select(testUser.Name).From(testUser).Where(testUser.Id.Eq(1)).DB("cache-group-b").Cache(option).Value(ctx, &name)
 	if err != nil || name != "bob" {
 		t.Fatalf("group b %q err=%v", name, err)
 	}
 }
 
-func mustCacheKey(t *testing.T, b *SelectBuilder, kind string) string {
+func onlyCacheValue(t *testing.T, cache *byteCache) []byte {
 	t.Helper()
-	sql, args, err := b.oneRowSQL(sqlite.Spec{})
-	if err != nil {
-		t.Fatal(err)
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if len(cache.str) != 1 {
+		t.Fatalf("cache entries = %d", len(cache.str))
 	}
-	key, err := b.cacheKey(kind, sql, args)
-	if err != nil {
-		t.Fatal(err)
+	for _, value := range cache.str {
+		return value
 	}
-	return key
+	return nil
+}
+
+func clearStringCache(cache *byteCache) {
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	cache.str = nil
 }

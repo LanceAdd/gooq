@@ -1,6 +1,8 @@
-package dsl
+package dsltest
 
 import (
+	"github.com/lanceadd/gooq/dsl"
+
 	"context"
 	"path/filepath"
 	"testing"
@@ -76,7 +78,7 @@ func TestSQLiteFunctions(t *testing.T) {
 		"PercentRank":      sqlite.PercentRank().Over(nil, order),
 	}
 	for fn, expr := range exprs {
-		sqlText, args, err := Select(expr).From(item).ToSql(sqlite.Spec{})
+		sqlText, args, err := dsl.Select(expr).From(item).ToSql(sqlite.Spec{})
 		if err != nil {
 			t.Errorf("%s render: %v", fn, err)
 			continue

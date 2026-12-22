@@ -1,6 +1,8 @@
-package db
+package dbtest
 
 import (
+	"github.com/lanceadd/gooq/db"
+
 	"context"
 	"database/sql"
 	"errors"
@@ -14,15 +16,15 @@ func TestMasterSlaveRouting(t *testing.T) {
 	dir := t.TempDir()
 	masterPath := filepath.Join(dir, "master.db")
 	slavePath := filepath.Join(dir, "slave.db")
-	master, err := Open(Config{Link: "sqlite::@file(" + masterPath + ")"})
+	master, err := db.Open(db.Config{Link: "sqlite::@file(" + masterPath + ")"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	slave, err := Open(Config{Link: "sqlite::@file(" + slavePath + ")"})
+	slave, err := db.Open(db.Config{Link: "sqlite::@file(" + slavePath + ")"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, database := range []*DB{master, slave} {
+	for _, database := range []*db.DB{master, slave} {
 		_, err = database.Exec(ctx, `CREATE TABLE marker (src TEXT)`)
 		if err != nil {
 			t.Fatal(err)
@@ -44,19 +46,19 @@ func TestMasterSlaveRouting(t *testing.T) {
 	}
 
 	const group = "rw-test"
-	err = SetConfig(group,
-		Config{Link: "sqlite::@file(" + masterPath + ")", Role: RoleMaster},
-		Config{Link: "sqlite::@file(" + slavePath + ")", Role: RoleSlave},
+	err = db.SetConfig(group,
+		db.Config{Link: "sqlite::@file(" + masterPath + ")", Role: db.RoleMaster},
+		db.Config{Link: "sqlite::@file(" + slavePath + ")", Role: db.RoleSlave},
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := RemoveConfig(group); err != nil {
+		if err := db.RemoveConfig(group); err != nil {
 			t.Error(err)
 		}
 	})
-	database, err := Instance(group)
+	database, err := db.Instance(group)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,16 +97,16 @@ func TestTransactionPropagation(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "tx.db")
 	const group = "tx-test"
-	err := SetConfig(group, Config{Link: "sqlite::@file(" + path + ")"})
+	err := db.SetConfig(group, db.Config{Link: "sqlite::@file(" + path + ")"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := RemoveConfig(group); err != nil {
+		if err := db.RemoveConfig(group); err != nil {
 			t.Error(err)
 		}
 	})
-	database, err := Instance(group)
+	database, err := db.Instance(group)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,11 +115,11 @@ func TestTransactionPropagation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = database.Transaction(ctx, func(ctx context.Context, tx *Tx) error {
+	err = database.Transaction(ctx, func(ctx context.Context, tx *db.Tx) error {
 		if _, err := tx.Exec(ctx, `INSERT INTO item(id, name) VALUES (1, 'keep')`); err != nil {
 			return err
 		}
-		nestedErr := tx.Transaction(ctx, func(ctx context.Context, tx *Tx) error {
+		nestedErr := tx.Transaction(ctx, func(ctx context.Context, tx *db.Tx) error {
 			if _, err := tx.Exec(ctx, `INSERT INTO item(id, name) VALUES (2, 'drop')`); err != nil {
 				return err
 			}
@@ -145,8 +147,8 @@ func TestTransactionPropagation(t *testing.T) {
 		t.Fatalf("committed rows %d, want 1", count)
 	}
 
-	err = database.Transaction(ctx, func(ctx context.Context, tx *Tx) error {
-		return database.TransactionWithOptions(ctx, TxOptions{Propagation: PropagationNever}, func(context.Context, *Tx) error {
+	err = database.Transaction(ctx, func(ctx context.Context, tx *db.Tx) error {
+		return database.TransactionWithOptions(ctx, db.TxOptions{Propagation: db.PropagationNever}, func(context.Context, *db.Tx) error {
 			return nil
 		})
 	})
@@ -154,12 +156,12 @@ func TestTransactionPropagation(t *testing.T) {
 		t.Fatal("expected never propagation to fail inside a transaction")
 	}
 
-	err = database.Transaction(ctx, func(ctx context.Context, tx *Tx) error {
-		return database.TransactionWithOptions(ctx, TxOptions{Propagation: PropagationRequiresNew}, func(inner context.Context, tx2 *Tx) error {
+	err = database.Transaction(ctx, func(ctx context.Context, tx *db.Tx) error {
+		return database.TransactionWithOptions(ctx, db.TxOptions{Propagation: db.PropagationRequiresNew}, func(inner context.Context, tx2 *db.Tx) error {
 			if tx2 == nil || tx2 == tx {
 				return errors.New("requires_new did not start a different transaction")
 			}
-			if TxFromContext(inner, group) == tx {
+			if db.TxFromContext(inner, group) == tx {
 				return errors.New("inner context still carries the outer transaction")
 			}
 			return nil
@@ -169,12 +171,12 @@ func TestTransactionPropagation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = database.Transaction(ctx, func(ctx context.Context, tx *Tx) error {
+	err = database.Transaction(ctx, func(ctx context.Context, tx *db.Tx) error {
 		if _, err := tx.Exec(ctx, `INSERT INTO item(id, name) VALUES (4, 'outer')`); err != nil {
 			return err
 		}
 		defer func() { _ = recover() }()
-		_ = tx.Transaction(ctx, func(ctx context.Context, tx *Tx) error {
+		_ = tx.Transaction(ctx, func(ctx context.Context, tx *db.Tx) error {
 			if _, err := tx.Exec(ctx, `INSERT INTO item(id, name) VALUES (5, 'boom')`); err != nil {
 				return err
 			}
@@ -198,11 +200,11 @@ func TestTransactionPropagation(t *testing.T) {
 		t.Fatalf("nested panic row survived = %d", count)
 	}
 
-	err = database.Transaction(ctx, func(ctx context.Context, tx *Tx) error {
+	err = database.Transaction(ctx, func(ctx context.Context, tx *db.Tx) error {
 		if _, err := tx.Exec(ctx, `INSERT INTO item(id, name) VALUES (6, 'lost')`); err != nil {
 			return err
 		}
-		return tx.Transaction(ctx, func(context.Context, *Tx) error {
+		return tx.Transaction(ctx, func(context.Context, *db.Tx) error {
 			panic("lost")
 		})
 	})
@@ -219,7 +221,7 @@ func TestTransactionPropagation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = database.Transaction(ctx, func(ctx context.Context, tx *Tx) error {
+	err = database.Transaction(ctx, func(ctx context.Context, tx *db.Tx) error {
 		if _, err := database.Exec(ctx, `INSERT INTO item(id, name) VALUES (8, 'ctx')`); err != nil {
 			return err
 		}
@@ -245,7 +247,7 @@ func TestTransactionPropagation(t *testing.T) {
 
 func TestGetValueUsesFirstDuplicateColumn(t *testing.T) {
 	ctx := context.Background()
-	database, err := Open(Config{Link: "sqlite::@file(" + filepath.Join(t.TempDir(), "cols.db") + ")"})
+	database, err := db.Open(db.Config{Link: "sqlite::@file(" + filepath.Join(t.TempDir(), "cols.db") + ")"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -292,18 +294,18 @@ func TestInstanceRemoveDoesNotRepublish(t *testing.T) {
 				case <-stop:
 					return
 				default:
-					_, _ = Instance(group)
+					_, _ = db.Instance(group)
 				}
 			}
 		})
 	}
 	for range 40 {
-		if err := SetConfig(group, Config{Link: link}); err != nil {
+		if err := db.SetConfig(group, db.Config{Link: link}); err != nil {
 			close(stop)
 			wg.Wait()
 			t.Fatal(err)
 		}
-		if err := RemoveConfig(group); err != nil {
+		if err := db.RemoveConfig(group); err != nil {
 			close(stop)
 			wg.Wait()
 			t.Fatal(err)
@@ -311,7 +313,7 @@ func TestInstanceRemoveDoesNotRepublish(t *testing.T) {
 	}
 	close(stop)
 	wg.Wait()
-	if database := groupInstances.Get(group); database != nil {
+	if database, err := db.Instance(group); err == nil {
 		_ = database.Close()
 		t.Fatal("instance remained cached after RemoveConfig")
 	}

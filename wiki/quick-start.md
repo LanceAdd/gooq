@@ -8,6 +8,8 @@ Requires Go 1.25 or newer. Add the module with:
 go get github.com/lanceadd/gooq@latest
 ```
 
+Driver packages (`github.com/lanceadd/gooq/drivers/<db>`) are separate modules: add the one you import with `go get github.com/lanceadd/gooq/drivers/<db>@latest`, or run `go mod tidy` after adding the import.
+
 ## 1. Generate table objects
 
 ```bash
