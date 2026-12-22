@@ -14,13 +14,13 @@ var (
 	scannerType = reflect.TypeFor[sql.Scanner]()
 )
 
-// Assign 把一个驱动值写进非空指针。
+// ScanValue 把一个驱动值写进非空指针。
 // src 是驱动值，pointer 是目标。NULL 写零值，指针目标写成 nil。
 // time.Time 解析失败返回错误。sql.Scanner（包括 sql.Null*）返回 Scan 的错误。
 // 不能赋给接口的值返回错误。
 // 其余类型走 gconv.Scan：非法文本得到零值，超出目标宽度的整数被截断，这两种都不返回错误。
 // 行结构体不是单元格，用 Record.Struct。
-func Assign(src any, pointer any) error {
+func ScanValue(src any, pointer any) error {
 	rv := reflect.ValueOf(pointer)
 	if rv.Kind() != reflect.Pointer || rv.IsNil() {
 		return fmt.Errorf("gooq: assign destination must be a non-nil pointer")

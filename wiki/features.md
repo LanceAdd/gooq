@@ -23,7 +23,7 @@
 - Connection groups, master/slave routing with weights, `DB(name)`, `Master()`, `Slave()`, and `Schema()`.
 - Transactions: context propagation, nested savepoints, seven propagation modes, and explicit `Tx(tx)`.
 - Debug SQL logging, dry run, and prepared statements.
-- Result mapping: ordered `Result`, column-keyed `Record`, `orm` tags, and `sql.Scanner` / `time.Time` cells via `db.Assign`.
+- Result mapping: ordered `Result`, column-keyed `Record`, `orm` tags, and `sql.Scanner` / `time.Time` cells via `db.ScanValue`.
 
 **Built-in policies**
 - Soft delete: predicates from `TableMeta`, join-aware placement, and automatic delete rewrite.

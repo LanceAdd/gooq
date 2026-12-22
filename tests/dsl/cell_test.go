@@ -82,7 +82,7 @@ CREATE TABLE user (
 		t.Fatal(err)
 	}
 	var got time.Time
-	if err = db.Assign(row["created_at"], &got); err != nil || got.Format("2006-01-02 15:04:05") != "2026-10-10 08:30:00" {
+	if err = db.ScanValue(row["created_at"], &got); err != nil || got.Format("2006-01-02 15:04:05") != "2026-10-10 08:30:00" {
 		t.Fatalf("record value %s err=%v", got, err)
 	}
 

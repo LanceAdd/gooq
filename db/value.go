@@ -99,7 +99,7 @@ func (d *DB) Value(ctx context.Context, dest any, query string, args ...any) err
 	if !found {
 		return sql.ErrNoRows
 	}
-	return Assign(value, dest)
+	return ScanValue(value, dest)
 }
 
 // Value 在事务内把第一行的第一列写入 dest。约束与 DB.Value 相同。
@@ -117,7 +117,7 @@ func (t *Tx) Value(ctx context.Context, dest any, query string, args ...any) err
 	if !found {
 		return sql.ErrNoRows
 	}
-	return Assign(value, dest)
+	return ScanValue(value, dest)
 }
 
 // ValueExact 写入恰好一列的第一行。结果列数不是 1 时返回错误。没有行时返回 sql.ErrNoRows。
@@ -138,7 +138,7 @@ func (d *DB) ValueExact(ctx context.Context, dest any, query string, args ...any
 	if !found {
 		return sql.ErrNoRows
 	}
-	return Assign(value, dest)
+	return ScanValue(value, dest)
 }
 
 // ValueExact 在事务内写入恰好一列的第一行。约束与 DB.ValueExact 相同。
@@ -159,7 +159,7 @@ func (t *Tx) ValueExact(ctx context.Context, dest any, query string, args ...any
 	if !found {
 		return sql.ErrNoRows
 	}
-	return Assign(value, dest)
+	return ScanValue(value, dest)
 }
 
 // Column 把每一行的第一列写入 dest。
@@ -302,7 +302,7 @@ func assignColumn(dest any, values []any) error {
 	out := reflect.MakeSlice(slice.Type(), 0, len(values))
 	for _, value := range values {
 		elem := reflect.New(elemType).Elem()
-		if err := Assign(value, elem.Addr().Interface()); err != nil {
+		if err := ScanValue(value, elem.Addr().Interface()); err != nil {
 			return err
 		}
 		out = reflect.Append(out, elem)

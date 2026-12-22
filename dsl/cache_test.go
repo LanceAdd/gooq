@@ -170,7 +170,7 @@ func TestCacheRecordKeepsLargeInt(t *testing.T) {
 		var row db.Record
 		t.AssertNil(codec.UnmarshalRecord(raw, &row))
 		var got int64
-		t.AssertNil(db.Assign(row["id"], &got))
+		t.AssertNil(db.ScanValue(row["id"], &got))
 		t.Assert(got, id)
 
 		list, err := codec.Marshal(db.Result{{"id": id}})
@@ -179,7 +179,7 @@ func TestCacheRecordKeepsLargeInt(t *testing.T) {
 		t.AssertNil(codec.UnmarshalRecord(list, &rows))
 		t.Assert(len(rows), 1)
 		got = 0
-		t.AssertNil(db.Assign(rows[0]["id"], &got))
+		t.AssertNil(db.ScanValue(rows[0]["id"], &got))
 		t.Assert(got, id)
 	})
 }
