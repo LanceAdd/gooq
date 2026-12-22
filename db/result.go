@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/gogf/gf/v2/container/gvar"
 	"github.com/gogf/gf/v2/util/gconv"
 )
 
@@ -14,20 +13,6 @@ type Record map[string]any
 
 // Result 是保持顺序的行列表。
 type Result []Record
-
-// Cell 返回某一列的动态视图。
-// nil 记录、缺列和 NULL 都是 IsNil。
-// Int64、Time 这类具名转换会吞掉解析错误，返回零值。
-func Cell(record Record, column string) *gvar.Var {
-	if record == nil {
-		return gvar.New(nil)
-	}
-	value, ok := record[column]
-	if !ok {
-		return gvar.New(nil)
-	}
-	return gvar.New(value)
-}
 
 // Struct 把这行填进 *struct 或 **struct。
 // 空行且目标结构体已存在时返回 sql.ErrNoRows；

@@ -85,9 +85,6 @@ CREATE TABLE user (
 	if err = db.Assign(&got, row["created_at"]); err != nil || got.Format("2006-01-02 15:04:05") != "2026-10-10 08:30:00" {
 		t.Fatalf("record value %s err=%v", got, err)
 	}
-	if db.Cell(row, "name").String() != "john" {
-		t.Fatal("cell name")
-	}
 
 	err = dsl.Select(testUser.CreatedAt).From(testUser).Where(testUser.Id.Eq(9)).Unscoped().DB(group).Value(ctx, &when)
 	if err != sql.ErrNoRows {

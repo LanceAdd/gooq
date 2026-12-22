@@ -23,7 +23,7 @@
 - 配置组、主从路由与权重、`DB(name)`、`Master()`、`Slave()`、`Schema()`。
 - 事务：ctx 传播、嵌套保存点、七种传播行为、显式 `Tx(tx)`。
 - 调试 SQL 日志、dry run、预编译语句。
-- 结果映射：有序 `Result`、按列名索引的 `Record`、`orm` 标签、`sql.Scanner` / `time.Time` 单元格、`db.Cell` / `db.Assign`。
+- 结果映射：有序 `Result`、按列名索引的 `Record`、`orm` 标签、经 `db.Assign` 支持的 `sql.Scanner` / `time.Time` 单元格。
 
 **内置策略**
 - 软删除：来自 `TableMeta` 的自动条件、JOIN 感知、删除自动改写。

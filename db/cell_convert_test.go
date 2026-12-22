@@ -9,11 +9,6 @@ import (
 )
 
 func TestAssignCell(t *testing.T) {
-	row := Record{
-		"created_at": "2026-10-10 08:30:00",
-		"name":       "john",
-	}
-
 	var when time.Time
 	if err := Assign(&when, "not-a-time"); err == nil || !when.IsZero() {
 		t.Fatalf("bad time err=%v value=%v", err, when)
@@ -74,16 +69,6 @@ func TestAssignCell(t *testing.T) {
 	var stringer fmt.Stringer
 	if err = Assign(&stringer, int64(1)); err == nil || !strings.Contains(err.Error(), "cannot assign int64") {
 		t.Fatalf("narrow interface err=%v", err)
-	}
-
-	if cell := Cell(row, "name"); cell.String() != "john" || cell.IsNil() {
-		t.Fatalf("cell %v", cell)
-	}
-	if !Cell(Record{"name": nil}, "name").IsNil() || !Cell(nil, "name").IsNil() {
-		t.Fatal("NULL cell was not nil")
-	}
-	if Cell(row, "created_at").Time().Format("2006-01-02 15:04:05") != "2026-10-10 08:30:00" {
-		t.Fatal("cell time")
 	}
 
 	var user struct{ Name string }
