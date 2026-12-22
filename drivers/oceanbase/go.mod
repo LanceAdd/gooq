@@ -5,7 +5,7 @@ go 1.25.0
 require (
 	github.com/go-sql-driver/mysql v1.7.1
 	github.com/google/uuid v1.6.0
-	github.com/lanceadd/gooq v0.1.12
+	github.com/lanceadd/gooq v0.1.13
 )
 
 require (
