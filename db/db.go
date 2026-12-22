@@ -111,6 +111,11 @@ func openGroup(group string, configs []Config) (*DB, error) {
 	if len(configs) == 0 {
 		return nil, fmt.Errorf("gooq: empty database configuration for group %q", group)
 	}
+	for _, cfg := range configs {
+		if err := validateConfig(cfg); err != nil {
+			return nil, err
+		}
+	}
 	database := &DB{group: group, scope: &txScope{}, route: RouteAuto}
 	for _, cfg := range configs {
 		opened, drv, err := openNode(cfg)
@@ -160,6 +165,18 @@ func openGroup(group string, configs []Config) (*DB, error) {
 		}
 	}
 	return database, nil
+}
+
+func validateConfig(cfg Config) error {
+	if _, err := parseLink(cfg.Link); err != nil {
+		return err
+	}
+	switch cfg.Role {
+	case "", RoleMaster, RoleSlave:
+		return nil
+	default:
+		return fmt.Errorf("gooq: unsupported database role %q", cfg.Role)
+	}
 }
 
 func openNode(cfg Config) (node, Driver, error) {
@@ -262,17 +279,26 @@ func (d *DB) Group() string {
 
 // Master 返回把后续操作都发到主库的视图。
 func (d *DB) Master() *DB {
-	return d.WithRoute(RouteMaster)
+	return d.withRoute(RouteMaster)
 }
 
 // Slave 返回把后续操作发到从库的视图。没有从库时仍落到主库。
 func (d *DB) Slave() *DB {
-	return d.WithRoute(RouteSlave)
+	return d.withRoute(RouteSlave)
 }
 
 // WithRoute 返回使用 route 的视图，底层连接池与原对象共享。
 // 关闭视图不会关闭这些连接池，要关闭原来的 DB。
-func (d *DB) WithRoute(route Route) *DB {
+func (d *DB) WithRoute(route Route) (*DB, error) {
+	switch route {
+	case RouteAuto, RouteMaster, RouteSlave:
+		return d.withRoute(route), nil
+	default:
+		return nil, fmt.Errorf("gooq: unsupported route %q", route)
+	}
+}
+
+func (d *DB) withRoute(route Route) *DB {
 	if d == nil || d.route == route {
 		return d
 	}

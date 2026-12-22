@@ -50,7 +50,7 @@ func SetConfig(group string, nodes ...Config) error {
 		return fmt.Errorf("gooq: empty database configuration for group %q", group)
 	}
 	for _, cfg := range nodes {
-		if _, err := parseLink(cfg.Link); err != nil {
+		if err := validateConfig(cfg); err != nil {
 			return err
 		}
 	}

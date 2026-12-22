@@ -59,7 +59,11 @@ func resolveExecutor(ctx context.Context, current executor, route db.Route, grou
 	if tx := database.TxFromContext(ctx); tx != nil {
 		return database, tx, nil
 	}
-	return database, database.WithRoute(route), nil
+	view, err := database.WithRoute(route)
+	if err != nil {
+		return nil, nil, err
+	}
+	return database, view, nil
 }
 
 func execValue(ctx context.Context, exec executor, query string, args []any, dest any) error {

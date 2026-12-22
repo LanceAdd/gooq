@@ -67,6 +67,9 @@ func (t *Tx) Prepare(ctx context.Context, query string) (*Stmt, error) {
 // Exec 执行预编译语句。语句为空时返回空结果，不访问数据库。
 func (s *Stmt) Exec(ctx context.Context, args ...any) (sql.Result, error) {
 	if s.stmt == nil {
+		if s.db != nil {
+			_ = s.db.observe(ctx, s.query, args, func(context.Context) error { return nil })
+		}
 		return dryResult{}, nil
 	}
 	var result sql.Result = dryResult{}

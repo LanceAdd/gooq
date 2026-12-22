@@ -115,7 +115,7 @@ func (d *DB) TransactionWithOptions(ctx context.Context, opts TxOptions, fn func
 	}
 }
 
-func (d *DB) runNew(ctx context.Context, opts TxOptions, fn func(ctx context.Context, tx *Tx) error) (err error) {
+func (d *DB) runNew(ctx context.Context, opts TxOptions, fn func(ctx context.Context, tx *Tx) error) error {
 	tx, err := d.BeginTx(ctx, opts)
 	if err != nil {
 		return err
@@ -123,11 +123,10 @@ func (d *DB) runNew(ctx context.Context, opts TxOptions, fn func(ctx context.Con
 	ctx = WithTx(ctx, tx)
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			rbErr := rollbackFully(tx)
-			err = fmt.Errorf("gooq: transaction panic: %v", recovered)
-			if rbErr != nil {
-				err = fmt.Errorf("%w; rollback: %v", err, rbErr)
+			if rbErr := rollbackFully(tx); rbErr != nil {
+				panic(fmt.Errorf("gooq: transaction panic: %v; rollback: %v", recovered, rbErr))
 			}
+			panic(recovered)
 		}
 	}()
 	err = fn(ctx, tx)
@@ -171,11 +170,8 @@ func (t *Tx) Commit() error {
 		_, err := t.sql.ExecContext(t.context(), "RELEASE SAVEPOINT "+savepointName(t.depth))
 		return err
 	}
-	err := t.sql.Commit()
-	if err == nil {
-		t.closed = true
-	}
-	return err
+	t.closed = true
+	return t.sql.Commit()
 }
 
 // Rollback 回滚事务。处于嵌套保存点时回滚到当前保存点，不结束外层事务。
@@ -185,11 +181,8 @@ func (t *Tx) Rollback() error {
 		_, err := t.sql.ExecContext(t.context(), "ROLLBACK TO SAVEPOINT "+savepointName(t.depth))
 		return err
 	}
-	err := t.sql.Rollback()
-	if err == nil {
-		t.closed = true
-	}
-	return err
+	t.closed = true
+	return t.sql.Rollback()
 }
 
 // SavePoint 在事务内建立具名保存点。名字按方言加引号。
