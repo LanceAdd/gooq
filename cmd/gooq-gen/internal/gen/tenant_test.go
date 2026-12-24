@@ -151,7 +151,7 @@ func TestGenerate_TenantIgnoresCwd(t *testing.T) {
 
 		t.Chdir(root)
 		Generate(context.Background(), Input{Link: "sqlite::@file(" + filepath.ToSlash(dbPath) + ")", Path: outDir})
-		plain := gfile.GetContents(filepath.Join(outDir, "table", "user.meta.go"))
+		plain := gfile.GetContents(filepath.Join(outDir, "table", "user.meta.gen.go"))
 		t.Assert(gstr.Contains(plain, "Tenant: true"), false)
 
 		Generate(context.Background(), Input{
@@ -159,7 +159,7 @@ func TestGenerate_TenantIgnoresCwd(t *testing.T) {
 			Path:   outDir,
 			Tenant: TenantConfig{Column: "tenant_id"},
 		})
-		marked := gfile.GetContents(filepath.Join(outDir, "table", "user.meta.go"))
+		marked := gfile.GetContents(filepath.Join(outDir, "table", "user.meta.gen.go"))
 		t.Assert(gstr.Contains(marked, "Tenant: true"), true)
 	})
 }

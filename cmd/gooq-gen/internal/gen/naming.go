@@ -77,24 +77,18 @@ func tableConflicts(sharding bool) map[string]string {
 	return out
 }
 
-func recordConflicts(fields []namedField) map[string]string {
+func recordConflicts(fields []ModelField) map[string]string {
 	out := map[string]string{
 		"Assignments": "Assignments",
 		"ToModel":     "ToModel",
 	}
 	for _, field := range fields {
-		out["Set"+field.Name] = "Set" + field.Name
+		out["Set"+field.GoName] = "Set" + field.GoName
 		if field.Nullable {
-			out["Set"+field.Name+"Null"] = "Set" + field.Name + "Null"
+			out["Set"+field.GoName+"Null"] = "Set" + field.GoName + "Null"
 		}
 	}
 	return out
-}
-
-type namedField struct {
-	Column   string
-	Name     string
-	Nullable bool
 }
 
 func isSoftDeleteColumn(name string) bool {

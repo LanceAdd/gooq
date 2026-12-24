@@ -2,14 +2,14 @@
 // Code generated and maintained by gooq-gen. DO NOT EDIT.
 // ==========================================================================
 
-package {{.TplPackageName}}
-{{if .TplImports}}
+package {{.Package}}
+{{if .Imports}}
 
 import (
-{{.TplImports}}
-)
+{{range .Imports}}	{{printf "%q" .}}
+{{end}})
 {{end}}
 
-type {{.TplType}} struct {
-{{.TplFields}}
-}
+type {{.ModelType}} struct {
+{{range .Fields}}	{{.GoName}} {{.FieldType}} {{.Tag}}
+{{end}}}

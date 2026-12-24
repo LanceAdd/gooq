@@ -2,40 +2,38 @@
 // Code generated and maintained by gooq-gen. DO NOT EDIT.
 // ==========================================================================
 
-package {{.TplPackageName}}
-
+package {{.Package}}
+{{if or .GooqImport .Imports}}
 import (
-{{.TplGooqImport}}
-{{- if .TplGooqImports}}
-{{.TplGooqImports}}
-{{- end}}
-)
+{{if .GooqImport}}	{{printf "%q" .GooqImport}}
+{{end}}{{range .Imports}}	{{printf "%q" .}}
+{{end}})
+{{end}}
+type {{.GoName}}Table struct {
+	*{{.GooqRef}}TableBase
 
-type {{.TplTableNameCamelCase}}Table struct {
-	*{{.TplGooqRef}}TableBase
+{{range .Fields}}	{{.GoName}} {{$.GooqRef}}Field[{{.GoType}}]
+{{end}}}
 
-{{.TplGooqFields}}
-}
-
-func new{{.TplTableNameCamelCase}}Table(meta *{{.TplGooqRef}}TableMeta, alias string) *{{.TplTableNameCamelCase}}Table {
-	t := &{{.TplTableNameCamelCase}}Table{TableBase: {{.TplGooqRef}}NewTableBase(meta)}
+func new{{.GoName}}Table(meta *{{.GooqRef}}TableMeta, alias string) *{{.GoName}}Table {
+	t := &{{.GoName}}Table{TableBase: {{.GooqRef}}NewTableBase(meta)}
 	if alias != "" {
 		t.TableBase = t.TableBase.As(alias)
 	}
-{{.TplGooqFieldAssigns}}
-	return t
+{{range .Fields}}	t.{{.GoName}} = {{$.GooqRef}}NewFieldAt[{{.GoType}}](t.TableBase, {{printf "%q" .Column}})
+{{end}}	return t
 }
 
-var {{.TplTableNameCamelCase}} = new{{.TplTableNameCamelCase}}Table({{.TplTableNameCamelCase}}Meta, "")
+var {{.GoName}} = new{{.GoName}}Table({{.GoName}}Meta, "")
 
-func (t *{{.TplTableNameCamelCase}}Table) As(alias string) *{{.TplTableNameCamelCase}}Table {
-	next := new{{.TplTableNameCamelCase}}Table(t.Meta(), alias)
+func (t *{{.GoName}}Table) As(alias string) *{{.GoName}}Table {
+	next := new{{.GoName}}Table(t.Meta(), alias)
 	t.TableBase.CopyShard(next.TableBase)
 	return next
 }
 
-func (t *{{.TplTableNameCamelCase}}Table) Clone() *{{.TplTableNameCamelCase}}Table {
-	next := new{{.TplTableNameCamelCase}}Table(t.Meta(), "")
+func (t *{{.GoName}}Table) Clone() *{{.GoName}}Table {
+	next := new{{.GoName}}Table(t.Meta(), "")
 	t.TableBase.CopyShard(next.TableBase)
 	return next
 }

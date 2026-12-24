@@ -2,11 +2,12 @@
 package gen
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"text/template"
 
 	"github.com/gogf/gf/v2/os/gfile"
-	"github.com/gogf/gf/v2/os/gview"
 
 	"github.com/lanceadd/gooq/cmd/gooq-gen/internal/mlog"
 	"github.com/lanceadd/gooq/db"
@@ -31,16 +32,17 @@ type Input struct {
 }
 
 const (
-	dirPathTable    = "table"
-	tplFileTable    = "table.tmpl"
-	tplFileMeta     = "meta.tmpl"
-	tplFileSharding = "sharding.tmpl"
-	tplFileRegister = "register.tmpl"
-	tplFileModel    = "model.tmpl"
-	tplFileRecord   = "record.tmpl"
-	hackDirName     = "hack"
-	tplDirName      = "template"
-	configFileName  = "gooq.yaml"
+	dirPathTable        = "table"
+	generatedFileSuffix = ".gen.go"
+	tplFileTable        = "table.tmpl"
+	tplFileMeta         = "meta.tmpl"
+	tplFileSharding     = "sharding.tmpl"
+	tplFileRegister     = "register.tmpl"
+	tplFileModel        = "model.tmpl"
+	tplFileRecord       = "record.tmpl"
+	hackDirName         = "hack"
+	tplDirName          = "template"
+	configFileName      = "gooq.yaml"
 )
 
 const initConfigContent = `# gooq-gen configuration; CLI options take priority over this file.
@@ -63,24 +65,48 @@ gooq:
   #       - "employee_*"
 `
 
-// tplView 是模板渲染视图（跨表生成复用）。
-var tplView = gview.New()
-
 // hackDirPath 向上查找 hack 目录（不存在返回空串）。
 func hackDirPath() string {
 	dir, _ := gfile.Search(hackDirName)
 	return dir
 }
 
-// getTemplate 读取模板内容：优先使用 hack/template/ 下的本地模板（便于定制），
+// getTemplate 读取模板内容及其来源（"builtin" 或本地模板路径）：优先使用 hack/template/ 下的本地模板（便于定制），
 // 否则回退到内嵌模板。
-func getTemplate(name string) string {
+func getTemplate(name string) (content, source string) {
 	if dir := hackDirPath(); dir != "" {
 		if path := gfile.Join(dir, tplDirName, name); gfile.Exists(path) {
-			return gfile.GetContents(path)
+			return gfile.GetContents(path), gfile.RealPath(path)
 		}
 	}
-	return embeddedTemplate(name)
+	return embeddedTemplate(name), "builtin"
+}
+
+func renderTemplate(name string, data any) (string, error) {
+	content, _ := getTemplate(name)
+	tpl, err := template.New(name).Parse(content)
+	if err != nil {
+		return "", fmt.Errorf("gooq: parsing template %q: %w", name, err)
+	}
+	var buf bytes.Buffer
+	if err := tpl.Execute(&buf, data); err != nil {
+		return "", fmt.Errorf("gooq: rendering template %q: %w", name, err)
+	}
+	return buf.String(), nil
+}
+
+func printTemplateSources(specs []tableSpec) {
+	names := []string{tplFileTable, tplFileMeta, tplFileModel, tplFileRecord}
+	for _, spec := range specs {
+		if spec.Sharding {
+			names = append(names, tplFileSharding, tplFileRegister)
+			break
+		}
+	}
+	for _, name := range names {
+		_, source := getTemplate(name)
+		mlog.Printf("template: %s -> %s", name, source)
+	}
 }
 
 func embeddedTemplate(name string) string {
@@ -142,6 +168,7 @@ func Generate(ctx context.Context, in Input) {
 	if err = validateShardSchemas(ctx, database, specs); err != nil {
 		mlog.Fatalf("sharding tables validation failed: %+v", err)
 	}
+	printTemplateSources(specs)
 	generateTable(ctx, database, specs, gfile.Join(in.Path, dirPathTable), in.Tenant)
 	generateModel(ctx, database, specs, gfile.Join(in.Path, dirPathModel))
 

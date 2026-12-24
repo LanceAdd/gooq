@@ -19,14 +19,14 @@ groups:
       - "order_01"
 ```
 
-The first table in a group supplies the schema used for generation; every table in the group must match it. `name` is the logical table name, so the example generates `table/order.table.go`, `table/order.meta.go`, `table/order.sharding.go`, and `table/gooq_sharding.go`. `gooq-gen tables init` only fills `single` and leaves `groups: []` for you to edit.
+The first table in a group supplies the schema used for generation; every table in the group must match it. `name` is the logical table name, so the example generates `table/order.table.gen.go`, `table/order.meta.gen.go`, `table/order.sharding.gen.go`, and `table/gooq_sharding.gen.go`. `gooq-gen tables init` only fills `single` and leaves `groups: []` for you to edit.
 
 ## Rules and ShardBy
 
 A group generates one logical table, `RegisterXxxSharding`, and a package-level `RegisterSharding`. One call to `RegisterSharding` assigns that rule to every sharded logical table. Use `RegisterXxxSharding` to replace the rule on a table that shards differently. A nil rule panics. Registering again overwrites. The rule is stored on `TableMeta.Sharding`.
 
 ```go
-// generated table/user.sharding.go — sharded tables only
+// generated table/user.sharding.gen.go — sharded tables only
 func RegisterUserSharding(rule gooq.ShardingRule) {
     if rule == nil {
         panic("gooq: sharding rule is required")

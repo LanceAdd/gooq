@@ -19,14 +19,14 @@ groups:
       - "order_01"
 ```
 
-组里的第一张表提供生成用的 schema，组内所有表都必须和它一致。`name` 是逻辑表名，所以这个示例会生成 `table/order.table.go`、`table/order.meta.go`、`table/order.sharding.go` 和 `table/gooq_sharding.go`。`gooq-gen tables init` 只填 `single`，`groups` 保持 `[]`，分组由调用方自己编辑。
+组里的第一张表提供生成用的 schema，组内所有表都必须和它一致。`name` 是逻辑表名，所以这个示例会生成 `table/order.table.gen.go`、`table/order.meta.gen.go`、`table/order.sharding.gen.go` 和 `table/gooq_sharding.gen.go`。`gooq-gen tables init` 只填 `single`，`groups` 保持 `[]`，分组由调用方自己编辑。
 
 ## 规则与 ShardBy
 
 一组生成一个逻辑表、`RegisterXxxSharding`，以及包级的 `RegisterSharding`。同一种分片方式调用一次 `RegisterSharding`，它把这个规则赋给所有分片逻辑表。某张表算法不同时，再用 `RegisterXxxSharding` 盖掉。nil 会 panic，再次注册覆盖。规则挂在 `TableMeta.Sharding` 上。
 
 ```go
-// 生成物 table/user.sharding.go —— 仅分片表
+// 生成物 table/user.sharding.gen.go —— 仅分片表
 func RegisterUserSharding(rule gooq.ShardingRule) {
     if rule == nil {
         panic("gooq: sharding rule is required")

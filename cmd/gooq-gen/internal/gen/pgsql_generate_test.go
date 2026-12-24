@@ -67,8 +67,8 @@ func TestGenerateFromPostgres(t *testing.T) {
 	}
 	defer gfile.Remove(out)
 	Generate(ctx, Input{Link: genLink, Path: out})
-	tableContent := gfile.GetContents(filepath.Join(out, "table", "sample.table.go"))
-	metaContent := gfile.GetContents(filepath.Join(out, "table", "sample.meta.go"))
+	tableContent := gfile.GetContents(filepath.Join(out, "table", "sample.table.gen.go"))
+	metaContent := gfile.GetContents(filepath.Join(out, "table", "sample.meta.gen.go"))
 	if !gstr.Contains(metaContent, `LocalType: gooq.LocalTypeDecimal`) || !gstr.Contains(tableContent, "gooq.Field[string]") {
 		t.Fatalf("numeric was not generated as string:\n%s\n%s", tableContent, metaContent)
 	}

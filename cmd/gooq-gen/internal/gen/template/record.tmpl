@@ -2,18 +2,60 @@
 // Code generated and maintained by gooq-gen. DO NOT EDIT.
 // ==========================================================================
 
-package {{.TplPackageName}}
+package {{.Package}}
 
 import (
-{{.TplImports}}
-)
+{{if .GooqImport}}	{{printf "%q" .GooqImport}}
+{{end}}{{range .Imports}}	{{printf "%q" .}}
+{{end}})
 
-type {{.TplRecordType}} struct {
-{{.TplRecordFields}}
+type {{.RecordType}} struct {
+{{range .Fields}}	{{.GoName}} gooq.Property[{{.GoType}}]
+{{end}}}
+
+func New{{.RecordType}}() *{{.RecordType}} {
+	return &{{.RecordType}}{}
 }
 
-func New{{.TplRecordType}}() *{{.TplRecordType}} {
-	return &{{.TplRecordType}}{}
+{{range .Fields}}func (r *{{$.RecordType}}) Set{{.GoName}}(v {{.GoType}}) *{{$.RecordType}} {
+	r.{{.GoName}} = gooq.Set(v)
+	return r
+}
+{{if .Nullable}}
+func (r *{{$.RecordType}}) Set{{.GoName}}Null() *{{$.RecordType}} {
+	r.{{.GoName}} = gooq.Null[{{.GoType}}]()
+	return r
+}
+{{end}}
+{{end}}func (r *{{.RecordType}}) Assignments() []gooq.Assignment {
+	if r == nil {
+		return nil
+	}
+	out := make([]gooq.Assignment, 0, {{len .Fields}})
+{{range .Fields}}	if item, ok := r.{{.GoName}}.Assignment({{printf "%q" .Column}}); ok {
+		out = append(out, item)
+	}
+{{end}}	return out
 }
 
-{{.TplMethods}}
+func (r *{{.RecordType}}) ToModel() {{.ModelType}} {
+	if r == nil {
+		return {{.ModelType}}{}
+	}
+	var row {{.ModelType}}
+{{range .Fields}}	if value, ok := r.{{.GoName}}.Value(); ok {
+		row.{{.GoName}} = {{if .Nullable}}&{{end}}value
+	}
+{{end}}	return row
+}
+
+func New{{.RecordType}}From(row {{.ModelType}}) *{{.RecordType}} {
+	r := New{{.RecordType}}()
+{{range .Fields}}{{if .Nullable}}	if row.{{.GoName}} == nil {
+		r.{{.GoName}} = gooq.Null[{{.GoType}}]()
+	} else {
+		r.{{.GoName}} = gooq.Set(*row.{{.GoName}})
+	}
+{{else}}	r.{{.GoName}} = gooq.Set(row.{{.GoName}})
+{{end}}{{end}}	return r
+}

@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/gogf/gf/v2/os/gfile"
-	"github.com/gogf/gf/v2/os/gview"
 
 	"github.com/lanceadd/gooq"
 	"github.com/lanceadd/gooq/cmd/gooq-gen/internal/mlog"
@@ -42,9 +41,9 @@ func generateTableSingle(ctx context.Context, database *db.DB, spec tableSpec, d
 	if err != nil {
 		mlog.Fatalf(`generating gooq table content failed for table "%s": %+v`, spec.Logical, err)
 	}
-	writeGenerated(gfile.Join(dirPathTable, fileName+".table.go"), tableContent)
-	writeGenerated(gfile.Join(dirPathTable, fileName+".meta.go"), metaContent)
-	shardingPath := gfile.Join(dirPathTable, fileName+".sharding.go")
+	writeGenerated(gfile.Join(dirPathTable, fileName+".table"+generatedFileSuffix), tableContent)
+	writeGenerated(gfile.Join(dirPathTable, fileName+".meta"+generatedFileSuffix), metaContent)
+	shardingPath := gfile.Join(dirPathTable, fileName+".sharding"+generatedFileSuffix)
 	if spec.Sharding {
 		writeGenerated(shardingPath, shardingContent)
 	} else if gfile.Exists(shardingPath) {
@@ -53,143 +52,121 @@ func generateTableSingle(ctx context.Context, database *db.DB, spec tableSpec, d
 }
 
 func generateShardingRegister(specs []tableSpec, dirPathTable string) {
-	path := gfile.Join(dirPathTable, "gooq_sharding.go")
-	var names []string
+	path := gfile.Join(dirPathTable, "gooq_sharding"+generatedFileSuffix)
+	var tables []ShardingTable
 	for _, spec := range specs {
 		if spec.Sharding {
-			names = append(names, formatFieldName(spec.Logical, FieldNameCaseCamel))
+			tables = append(tables, ShardingTable{
+				Logical: spec.Logical,
+				GoName:  formatFieldName(spec.Logical, FieldNameCaseCamel),
+			})
 		}
 	}
-	if len(names) == 0 {
+	if len(tables) == 0 {
 		if gfile.Exists(path) {
 			_ = gfile.Remove(path)
 		}
 		return
 	}
-	slices.Sort(names)
-	var assigns []string
-	for _, name := range names {
-		assigns = append(assigns, fmt.Sprintf("\t%sMeta.Sharding = rule", name))
-	}
-	gooqRef := "gooq."
-	tplGooqImport := `	"github.com/lanceadd/gooq"`
-	if filepath.Base(dirPathTable) == "gooq" {
-		gooqRef = ""
-		tplGooqImport = ""
-	}
-	tplView.ClearAssigns()
-	tplView.Assigns(gview.Params{
-		"TplPackageName": filepath.Base(dirPathTable),
-		"TplGooqRef":     gooqRef,
-		"TplGooqImport":  tplGooqImport,
-		"TplAssignments": strings.Join(assigns, "\n"),
+	slices.SortFunc(tables, func(a, b ShardingTable) int {
+		return strings.Compare(a.GoName, b.GoName)
 	})
-	content, err := tplView.ParseContent(context.Background(), getTemplate(tplFileRegister))
+	gooqRef, gooqImport := gooqPackageRef(filepath.Base(dirPathTable))
+	content, err := renderTemplate(tplFileRegister, ShardingRegisterData{
+		Package:    filepath.Base(dirPathTable),
+		GooqRef:    gooqRef,
+		GooqImport: gooqImport,
+		Tables:     tables,
+	})
 	if err != nil {
 		mlog.Fatalf("generating sharding register failed: %+v", err)
 	}
 	writeGenerated(path, content)
 }
 
+// gooqPackageRef 返回引用 gooq 包所需的前缀与 import path；输出包本身是 gooq 时都为空。
+func gooqPackageRef(packageName string) (ref, importPath string) {
+	if packageName == "gooq" {
+		return "", ""
+	}
+	return "gooq.", gooqImportPath
+}
+
 func generateTableContents(
 	ctx context.Context, database *db.DB, spec tableSpec, dirPathTable string, columns []db.Column, tenantCfg tenantSettings,
 ) (string, string, string, error) {
-	var (
-		fieldsLines []string
-		metaLines   []string
-		assignLines []string
-		imports     = make([]string, 0, 4)
-		hasStdTime  bool
-		hasUUID     bool
-	)
-	// 包内生成（TplPackageName == "gooq"）时无需包前缀与自引用 import。
-	gooqRef := "gooq."
-	if filepath.Base(dirPathTable) == "gooq" {
-		gooqRef = ""
-	}
-	tenantCol, tenantErr := tenantColumn(spec.Logical, columns, tenantCfg)
-	if tenantErr != nil {
-		return "", "", "", tenantErr
-	}
-	usedNames := map[string]string{}
-	for _, field := range columns {
-		fieldName := field.Name
-		camelName, nameErr := goFieldName(fieldName, tableConflicts(spec.Sharding), usedNames)
-		if nameErr != nil {
-			return "", "", "", nameErr
-		}
-
-		goType := tableFieldTypes(field, &hasStdTime, &hasUUID)
-		softDelete := isSoftDeleteColumn(fieldName)
-		tenant := tenantCol != nil && tenantCol.Name == field.Name
-		primary := field.Primary
-		autoIncrement := field.AutoIncrement
-		unique := field.Unique
-
-		fieldsLines = append(fieldsLines, fmt.Sprintf(
-			"\t%-20s %sField[%s]", camelName, gooqRef, goType,
-		))
-		metaLines = append(metaLines, fmt.Sprintf(
-			"\t\t{ColumnName: %q, LocalType: %s%s%s%s%s%s},",
-			fieldName, localTypeRef(gooqRef, field.LocalType),
-			boolSuffix("Primary", primary),
-			boolSuffix("AutoIncrement", autoIncrement),
-			boolSuffix("SoftDelete", softDelete),
-			boolSuffix("Tenant", tenant),
-			boolSuffix("Unique", unique),
-		))
-		assignLines = append(assignLines, fmt.Sprintf(
-			"\tt.%s = %sNewFieldAt[%s](t.TableBase, %q)", camelName, gooqRef, goType, fieldName,
-		))
-	}
-	if hasStdTime {
-		imports = append(imports, `"time"`)
-	}
-	if hasUUID {
-		imports = append(imports, `"github.com/google/uuid"`)
-	}
-
-	var shardLines []string
-	if spec.Sharding {
-		for _, name := range spec.Shards {
-			shardLines = append(shardLines, fmt.Sprintf("\t\t%q,", name))
-		}
-	}
-	tplPackageName := filepath.Base(dirPathTable)
-	tplGooqImport := `	"github.com/lanceadd/gooq"`
-	if gooqRef == "" {
-		tplGooqImport = ""
-	}
-	params := gview.Params{
-		"TplPackageName":        tplPackageName,
-		"TplGooqRef":            gooqRef,
-		"TplGooqImport":         tplGooqImport,
-		"TplTableSharding":      spec.Sharding,
-		"TplTableNameCamelCase": formatFieldName(spec.Logical, FieldNameCaseCamel),
-		"TplTableName":          spec.Logical,
-		"TplTableSchema":        currentSchema(ctx, database),
-		"TplShardNames":         strings.Join(shardLines, "\n"),
-		"TplGooqFields":         strings.Join(fieldsLines, "\n"),
-		"TplGooqFieldMetas":     strings.Join(metaLines, "\n"),
-		"TplGooqFieldAssigns":   strings.Join(assignLines, "\n"),
-		"TplGooqImports":        strings.Join(imports, "\n"),
-	}
-	tableContent, err := renderTemplate(ctx, tplFileTable, params)
+	data, err := newTableData(ctx, database, spec, dirPathTable, columns, tenantCfg)
 	if err != nil {
 		return "", "", "", err
 	}
-	metaContent, err := renderTemplate(ctx, tplFileMeta, params)
+	tableContent, err := renderTemplate(tplFileTable, data)
+	if err != nil {
+		return "", "", "", err
+	}
+	metaContent, err := renderTemplate(tplFileMeta, data)
 	if err != nil {
 		return "", "", "", err
 	}
 	var shardingContent string
 	if spec.Sharding {
-		shardingContent, err = renderTemplate(ctx, tplFileSharding, params)
+		shardingContent, err = renderTemplate(tplFileSharding, data)
 		if err != nil {
 			return "", "", "", err
 		}
 	}
 	return tableContent, metaContent, shardingContent, nil
+}
+
+func newTableData(
+	ctx context.Context, database *db.DB, spec tableSpec, dirPathTable string, columns []db.Column, tenantCfg tenantSettings,
+) (TableData, error) {
+	gooqRef, gooqImport := gooqPackageRef(filepath.Base(dirPathTable))
+	tenantCol, err := tenantColumn(spec.Logical, columns, tenantCfg)
+	if err != nil {
+		return TableData{}, err
+	}
+	var (
+		fields     = make([]TableField, 0, len(columns))
+		imports    []string
+		usedNames  = map[string]string{}
+		hasStdTime bool
+		hasUUID    bool
+	)
+	for _, field := range columns {
+		goName, nameErr := goFieldName(field.Name, tableConflicts(spec.Sharding), usedNames)
+		if nameErr != nil {
+			return TableData{}, nameErr
+		}
+		fields = append(fields, TableField{
+			Column:        field.Name,
+			GoName:        goName,
+			GoType:        tableFieldTypes(field, &hasStdTime, &hasUUID),
+			LocalType:     localTypeRef(gooqRef, field.LocalType),
+			Primary:       field.Primary,
+			AutoIncrement: field.AutoIncrement,
+			Unique:        field.Unique,
+			SoftDelete:    isSoftDeleteColumn(field.Name),
+			Tenant:        tenantCol != nil && tenantCol.Name == field.Name,
+		})
+	}
+	if hasStdTime {
+		imports = append(imports, "time")
+	}
+	if hasUUID {
+		imports = append(imports, "github.com/google/uuid")
+	}
+	return TableData{
+		Package:    filepath.Base(dirPathTable),
+		GooqRef:    gooqRef,
+		GooqImport: gooqImport,
+		Imports:    imports,
+		TableName:  spec.Logical,
+		GoName:     formatFieldName(spec.Logical, FieldNameCaseCamel),
+		Schema:     currentSchema(ctx, database),
+		Sharding:   spec.Sharding,
+		Shards:     spec.Shards,
+		Fields:     fields,
+	}, nil
 }
 
 func tableFieldTypes(field db.Column, hasStdTime, hasUUID *bool) string {
@@ -267,11 +244,4 @@ func currentSchema(ctx context.Context, database *db.DB) string {
 		return ""
 	}
 	return strings.TrimSpace(fmt.Sprint(value))
-}
-
-func boolSuffix(fieldName string, flag bool) string {
-	if flag {
-		return ", " + fieldName + ": true"
-	}
-	return ""
 }

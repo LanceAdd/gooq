@@ -2,15 +2,15 @@
 // Code generated and maintained by gooq-gen. DO NOT EDIT.
 // ==========================================================================
 
-package {{.TplPackageName}}
-{{if .TplGooqImport}}
+package {{.Package}}
+{{if .GooqImport}}
 import (
-{{.TplGooqImport}}
+	{{printf "%q" .GooqImport}}
 )
 {{end}}
-func RegisterSharding(rule {{.TplGooqRef}}ShardingRule) {
+func RegisterSharding(rule {{.GooqRef}}ShardingRule) {
 	if rule == nil {
 		panic("gooq: sharding rule is required")
 	}
-{{.TplAssignments}}
-}
+{{range .Tables}}	{{.GoName}}Meta.Sharding = rule
+{{end}}}

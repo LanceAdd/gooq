@@ -17,7 +17,7 @@ From a checkout, run it with `cd cmd/gooq-gen && go run .`.
 ## Usage
 
 ```bash
-# Create hack/gooq.yaml and the four templates. Existing files are kept.
+# Create hack/gooq.yaml and the templates. Existing files are kept.
 gooq-gen init
 
 # Generate with CLI options.
@@ -92,7 +92,7 @@ groups:
 - The first table in a group supplies the column definitions. Every table in the group must match it: column name, order, type, nullability, primary key, auto-increment, and uniqueness.
 - Every physical table name must contain its group name; the check is case-sensitive.
 - `groups[].name` and a `single` table cannot share a name.
-- Files for tables removed from the database or the file are not deleted. `table/gooq_sharding.go` is removed automatically when no sharded groups remain.
+- Files for tables removed from the database or the file are not deleted. `table/gooq_sharding.gen.go` is removed automatically when no sharded groups remain.
 
 `gooq.tables.check.ignore` accepts glob patterns (`path.Match`, case-sensitive). A database table that is not listed in the file and matches a pattern is skipped by generation, `tables check`, and `tables diff`. A table that is listed in the file must still exist, even if it matches a pattern.
 
@@ -110,7 +110,7 @@ gooq-gen                 # regenerate
 
 For `user`, generation writes separate files.
 
-`table/user.table.go` contains the typed object and its query-time helpers:
+`table/user.table.gen.go` contains the typed object and its query-time helpers:
 
 ```go
 type UserTable struct {
@@ -129,7 +129,7 @@ func (t *UserTable) As(alias string) *UserTable { /* ... */ }
 func (t *UserTable) Clone() *UserTable          { /* ... */ }
 ```
 
-`table/user.meta.go` contains the static metadata:
+`table/user.meta.gen.go` contains the static metadata:
 
 ```go
 var UserMeta = &gooq.TableMeta{
@@ -138,7 +138,7 @@ var UserMeta = &gooq.TableMeta{
 }
 ```
 
-A sharded group also writes `table/user.sharding.go`:
+A sharded group also writes `table/user.sharding.gen.go`:
 
 ```go
 func RegisterUserSharding(rule gooq.ShardingRule) { /* ... */ }
@@ -147,9 +147,9 @@ func (t *UserTable) Physical(name string) *UserTable { /* ... */ }
 func (t *UserTable) ShardBy(value any) *UserTable    { /* ... */ }
 ```
 
-`UserMeta.ShardNames` records the physical tables that existed at generation time. `table/gooq_sharding.go` defines `RegisterSharding(rule)`, which applies one rule to every sharded logical table.
+`UserMeta.ShardNames` records the physical tables that existed at generation time. `table/gooq_sharding.gen.go` defines `RegisterSharding(rule)`, which applies one rule to every sharded logical table.
 
-`model/user.model.go` defines `UserModel`, a plain struct tagged with `json` and `orm` for `db.Result.Structs` and JSON. `model/user.record.go` defines `UserRecord`, whose fields are `gooq.Property[T]`. `NewUserRecord().SetName("john")` marks columns for `dsl.Insert(...).ValuesOf`; nullable columns also get `SetXxxNull`.
+`model/user.model.gen.go` defines `UserModel`, a plain struct tagged with `json` and `orm` for `db.Result.Structs` and JSON. `model/user.record.gen.go` defines `UserRecord`, whose fields are `gooq.Property[T]`. `NewUserRecord().SetName("john")` marks columns for `dsl.Insert(...).ValuesOf`; nullable columns also get `SetXxxNull`.
 
 ## Tenant
 
@@ -169,7 +169,15 @@ Tenant column matching ignores case and underscores. Allowed types are `string`,
 
 ## Templates
 
-Run `gooq-gen init` to create `hack/template/table.tmpl`, `meta.tmpl`, `sharding.tmpl`, `register.tmpl`, `model.tmpl`, and `record.tmpl`. `table.tmpl` renders `<logical>.table.go`, `meta.tmpl` renders `<logical>.meta.go`, `sharding.tmpl` renders `<logical>.sharding.go` for sharded tables, and `register.tmpl` renders the package-level `gooq_sharding.go`. Generation prefers these files and falls back to the embedded template. Edit and re-run to apply; delete one to fall back. `init` never overwrites existing files.
+Run `gooq-gen init` to create `hack/template/table.tmpl`, `meta.tmpl`, `sharding.tmpl`, `register.tmpl`, `model.tmpl`, and `record.tmpl`. `table.tmpl` renders `<logical>.table.gen.go`, `meta.tmpl` renders `<logical>.meta.gen.go`, `sharding.tmpl` renders `<logical>.sharding.gen.go` for sharded tables, and `register.tmpl` renders the package-level `gooq_sharding.gen.go`. Generation prefers these files and falls back to the embedded template; each run prints every used template's source (`builtin` or the local file path). Edit and re-run to apply; delete one to fall back. `init` never overwrites existing files.
+
+Templates are Go templates rendering structured data:
+
+- `table.tmpl`, `meta.tmpl`, `sharding.tmpl`: `Package`, `GooqRef` (`gooq.`, empty when the output package is `gooq`), `GooqImport`, `Imports` (import paths required by the field types), `TableName`, `GoName`, `Schema`, `Sharding`, `Shards`, and `Fields` (`Column`, `GoName`, `GoType`, `LocalType`, `Primary`, `AutoIncrement`, `Unique`, `SoftDelete`, `Tenant`).
+- `register.tmpl`: `Package`, `GooqRef`, `GooqImport`, and `Tables` (`Logical`, `GoName`), sorted by `GoName`.
+- `model.tmpl`, `record.tmpl`: `Package`, `GooqImport`, `Imports`, `TableName`, `ModelType`, `RecordType`, and `Fields` (`Column`, `GoName`, `GoType`, `FieldType`, `JSONName`, `Tag`, `Nullable`).
+
+Setters, `Assignments`, `ToModel`, and `New<Record>From` are rendered from `record.tmpl`, so method bodies are customizable. Name-conflict checks, invalid identifiers, and tenant-column validation stay in `gooq-gen` and fail before rendering.
 
 ## Drivers
 
@@ -183,4 +191,4 @@ Another database implements `db.Driver`, calls `db.Register` from `init`, and is
 go test ./... -count=1
 ```
 
-The e2e tests create a sqlite database, run generation, and assert the generated table artifacts. They also cover `init`, config reading, template overriding, and `gooq.tables.check.ignore`.
+The e2e tests create a sqlite database, run generation, and assert the generated table artifacts. They also cover `init`, config reading, template overriding, template data customization, and `gooq.tables.check.ignore`.

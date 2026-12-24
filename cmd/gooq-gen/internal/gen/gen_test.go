@@ -98,12 +98,12 @@ func TestGen_Sqlite(t *testing.T) {
 		})
 
 		// gooq table 产物：表对象和元数据分开成文件。
-		tableFile := filepath.Join(genPath, "table", "user.table.go")
-		metaFile := filepath.Join(genPath, "table", "user.meta.go")
+		tableFile := filepath.Join(genPath, "table", "user.table.gen.go")
+		metaFile := filepath.Join(genPath, "table", "user.meta.gen.go")
 		t.Assert(gfile.Exists(tableFile), true)
 		t.Assert(gfile.Exists(metaFile), true)
 		t.Assert(gfile.Exists(filepath.Join(genPath, "table", "user.go")), false)
-		t.Assert(gfile.Exists(filepath.Join(genPath, "table", "user.sharding.go")), false)
+		t.Assert(gfile.Exists(filepath.Join(genPath, "table", "user.sharding.gen.go")), false)
 		tableContent := gfile.GetContents(tableFile)
 		metaContent := gfile.GetContents(metaFile)
 
@@ -136,8 +136,8 @@ func TestGen_Sqlite(t *testing.T) {
 		t.Assert(gstr.Contains(metaContent, "ShardNames"), false)
 
 		// 普通模型带 json/orm 标签。写入记录单独成文件，可空列提供 SetXxxNull。
-		modelFile := filepath.Join(genPath, "model", "user.model.go")
-		recordFile := filepath.Join(genPath, "model", "user.record.go")
+		modelFile := filepath.Join(genPath, "model", "user.model.gen.go")
+		recordFile := filepath.Join(genPath, "model", "user.record.gen.go")
 		t.Assert(gfile.Exists(modelFile), true)
 		t.Assert(gfile.Exists(recordFile), true)
 		t.Assert(gfile.Exists(filepath.Join(genPath, "model", "user.go")), false)
@@ -214,9 +214,9 @@ func TestGen_Sharding_Sqlite(t *testing.T) {
 			TablesFile: yaml,
 		})
 
-		tableFile := filepath.Join(genPath, "table", "user.table.go")
-		metaFile := filepath.Join(genPath, "table", "user.meta.go")
-		shardingFile := filepath.Join(genPath, "table", "user.sharding.go")
+		tableFile := filepath.Join(genPath, "table", "user.table.gen.go")
+		metaFile := filepath.Join(genPath, "table", "user.meta.gen.go")
+		shardingFile := filepath.Join(genPath, "table", "user.sharding.gen.go")
 		t.Assert(gfile.Exists(tableFile), true)
 		t.Assert(gfile.Exists(metaFile), true)
 		t.Assert(gfile.Exists(shardingFile), true)
@@ -240,13 +240,13 @@ func TestGen_Sharding_Sqlite(t *testing.T) {
 		t.Assert(gstr.Contains(tableContent, `type UserTable struct {`), true)
 		t.Assert(gstr.Contains(tableContent, "Sharding"), false)
 
-		register := gfile.GetContents(filepath.Join(genPath, "table", "gooq_sharding.go"))
+		register := gfile.GetContents(filepath.Join(genPath, "table", "gooq_sharding.gen.go"))
 		t.Assert(gstr.Contains(register, `func RegisterSharding(rule gooq.ShardingRule) {`), true)
 		t.Assert(gstr.Contains(register, `UserMeta.Sharding = rule`), true)
 
 		// 模型同样只生成逻辑表。
-		t.Assert(gfile.Exists(filepath.Join(genPath, "model", "user.model.go")), true)
-		t.Assert(gfile.Exists(filepath.Join(genPath, "model", "user_00.model.go")), false)
+		t.Assert(gfile.Exists(filepath.Join(genPath, "model", "user.model.gen.go")), true)
+		t.Assert(gfile.Exists(filepath.Join(genPath, "model", "user_00.model.gen.go")), false)
 	})
 }
 
@@ -325,9 +325,9 @@ func TestGen_ConfigTablesCheckIgnore(t *testing.T) {
 		if err != nil {
 			t.Fatalf("run with dynamic shard failed: %v\n%s", err, out)
 		}
-		t.Assert(gfile.Exists(filepath.Join(workDir, "out", "table", "user.table.go")), true)
-		t.Assert(gfile.Exists(filepath.Join(workDir, "out", "table", "user_2.table.go")), false)
-		t.Assert(gfile.Exists(filepath.Join(workDir, "out", "table", "user_2.meta.go")), false)
+		t.Assert(gfile.Exists(filepath.Join(workDir, "out", "table", "user.table.gen.go")), true)
+		t.Assert(gfile.Exists(filepath.Join(workDir, "out", "table", "user_2.table.gen.go")), false)
+		t.Assert(gfile.Exists(filepath.Join(workDir, "out", "table", "user_2.meta.gen.go")), false)
 	})
 }
 
@@ -492,7 +492,7 @@ func TestGenerateSpecialTypes(t *testing.T) {
 		t.Assert(gstr.Contains(metaContent, "Unique: true"), true)
 		t.Assert(gstr.Contains(tableContent, "gooq.Field[float64]"), false)
 
-		modelContent, recordContent, err := generateModelContent(context.Background(), "sample", "model", columns)
+		modelContent, recordContent, err := generateModelContent("sample", "model", columns)
 		t.AssertNil(err)
 		t.Assert(gstr.Contains(modelContent, `"github.com/google/uuid"`), true)
 		t.Assert(gstr.Contains(recordContent, `"github.com/google/uuid"`), true)
@@ -592,6 +592,40 @@ func TestFieldNames(t *testing.T) {
 	}
 }
 
+// TestGen_TemplateDataCustomization 验证模板拿到结构化的表/字段数据，可直接改写方法体。
+func TestGen_TemplateDataCustomization(t *testing.T) {
+	gtest.C(t, func(t *gtest.T) {
+		root := t.TempDir()
+		dbPath := filepath.Join(root, "user.db")
+		outDir := filepath.Join(root, "out")
+		t.AssertNil(gfile.Mkdir(outDir))
+		t.AssertNil(gfile.Mkdir(filepath.Join(root, "hack", "template")))
+		initSqlite(t, dbPath)
+		t.AssertNil(gfile.PutContents(
+			filepath.Join(root, "hack", "template", "record.tmpl"),
+			"package {{.Package}}\n\n"+
+				"import (\n\t{{printf \"%q\" .GooqImport}}\n)\n\n"+
+				"type {{.RecordType}} struct {\n"+
+				"{{range .Fields}}\t{{.GoName}} gooq.Property[{{.GoType}}]\n{{end}}}\n\n"+
+				"{{range .Fields}}func (r *{{$.RecordType}}) Clear{{.GoName}}() *{{$.RecordType}} {\n"+
+				"\tr.{{.GoName}} = gooq.Null[{{.GoType}}]()\n"+
+				"\treturn r\n}\n{{end}}",
+		))
+		t.Chdir(root)
+		Generate(context.Background(), Input{Link: "sqlite::@file(" + filepath.ToSlash(dbPath) + ")", Path: outDir})
+
+		recordContent := gfile.GetContents(filepath.Join(outDir, "model", "user.record.gen.go"))
+		t.Assert(gstr.Contains(recordContent, "type UserRecord struct {"), true)
+		t.Assert(gstr.Contains(recordContent, "gooq.Property[time.Time]"), true)
+		t.Assert(gstr.Contains(recordContent, "func (r *UserRecord) ClearAlias() *UserRecord {"), true)
+		t.Assert(gstr.Contains(recordContent, "r.DeletedAt = gooq.Null[time.Time]()"), true)
+		t.Assert(gstr.Contains(recordContent, "Assignments"), false)
+
+		modelContent := gfile.GetContents(filepath.Join(outDir, "model", "user.model.gen.go"))
+		t.Assert(gstr.Contains(modelContent, "*string"), true)
+	})
+}
+
 // TestGen_Config 验证 hack/gooq.yaml（gooq.gen）配置读取与 hack/template 本地模板覆盖：
 // 无参执行时 link/path 来自配置文件；本地模板优先于内置模板；无配置且无参数时报错退出。
 func TestGen_Config(t *testing.T) {
@@ -624,15 +658,17 @@ func TestGen_Config(t *testing.T) {
 		if err != nil {
 			t.Fatalf("run with config failed: %v\n%s", err, out)
 		}
-		generated := filepath.Join(workDir, "out", "table", "user.table.go")
+		generated := filepath.Join(workDir, "out", "table", "user.table.gen.go")
 		t.Assert(gfile.Exists(generated), true)
 		t.Assert(gstr.Contains(gfile.GetContents(generated), `type UserTable struct {`), true)
+		t.Assert(gstr.Contains(string(out), "template: table.tmpl -> builtin"), true)
+		t.Assert(gstr.Contains(string(out), "template: record.tmpl -> builtin"), true)
 
-		// hack/template/table.tmpl 本地模板优先于内置模板。
+		// hack/template/table.tmpl 本地模板优先于内置模板，并打印来源路径。
 		t.AssertNil(gfile.PutContents(
 			filepath.Join(workDir, "hack", "template", "table.tmpl"),
-			"// CUSTOM_TEMPLATE_MARKER\npackage {{.TplPackageName}}\n\n"+
-				"var {{.TplTableNameCamelCase}}Generated = \"{{.TplTableName}}\"\n",
+			"// CUSTOM_TEMPLATE_MARKER\npackage {{.Package}}\n\n"+
+				"var {{.GoName}}Generated = \"{{.TableName}}\"\n",
 		))
 		out, err = run()
 		if err != nil {
@@ -641,6 +677,8 @@ func TestGen_Config(t *testing.T) {
 		content := gfile.GetContents(generated)
 		t.Assert(gstr.Contains(content, "CUSTOM_TEMPLATE_MARKER"), true)
 		t.Assert(gstr.Contains(content, `UserGenerated = "user"`), true)
+		t.Assert(gstr.Contains(string(out), "template: table.tmpl -> "+filepath.Join(workDir, "hack", "template", "table.tmpl")), true)
+		t.Assert(gstr.Contains(string(out), "template: meta.tmpl -> builtin"), true)
 
 		// 无配置且无参数：报错退出。
 		noCfgDir := filepath.Join(tmpDir, "no-cfg")
