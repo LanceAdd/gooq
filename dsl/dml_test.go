@@ -217,6 +217,16 @@ func TestDsl_Update_Join(t *testing.T) {
 		t.AssertNil(err)
 		t.Assert(sql, "UPDATE `user` AS `u` INNER JOIN `role` AS `r` ON (`r`.`id` = `u`.`id`) SET `status` = ?")
 
+		// MySQL 把 JOIN ON 渲染在 SET 之前，参数顺序必须跟着 SQL 文本走。
+		sql, args, err = Update(u).
+			Set(u.Status, "vip").
+			InnerJoin(r).On(r.Id.Eq(int64(9))).
+			Where(u.Name.Eq("ann")).
+			ToSql(mysql.Spec{})
+		t.AssertNil(err)
+		t.Assert(sql, "UPDATE `user` AS `u` INNER JOIN `role` AS `r` ON (`r`.`id` = ?) SET `status` = ? WHERE (`u`.`name` = ?)")
+		t.AssertEQ(args, []any{int64(9), "vip", "ann"})
+
 		sql, args, err = Update(u).
 			Set(u.Status, "vip").
 			InnerJoin(r).On(r.Id.Eq(7)).
