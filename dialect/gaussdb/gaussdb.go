@@ -256,7 +256,4 @@ func (Spec) RenderCreateTableLike(rc *gooq.RenderContext, template, target strin
 		" (LIKE " + rc.Quote(template) + " INCLUDING ALL)", nil
 }
 
-// UpsertConflictTarget 为 false：openGauss 写的是 ON DUPLICATE KEY UPDATE，不读冲突目标。
-func (Spec) UpsertConflictTarget() bool { return false }
-
 func (Spec) QuoteLiteral(s string) string { return sqlgen.QuoteLiteralStandard(s) }

@@ -13,12 +13,8 @@ func (b *SelectBuilder) dialectSpec() gooq.DialectSpec {
 	return b.executor.Dialect()
 }
 
-func (b *SelectBuilder) topTenantScope() gooq.QueryScope {
-	return initialTenantScope(b.hasCtxTenant, b.ctxTenant)
-}
-
 func (b *SelectBuilder) buildStatement() (*gooq.SelectStatement, error) {
-	ref, err := b.BuildQuery(b.topTenantScope())
+	ref, err := b.BuildQuery()
 	if err != nil {
 		return nil, err
 	}
@@ -52,15 +48,10 @@ func renderSelectStatement(rc *gooq.RenderContext, spec gooq.DialectSpec, stmt *
 	return sqlText, rc.Args(), nil
 }
 
-// BuildQuery 把构建器转成语句数据。scope 是外层继承下来的有效租户状态。
-// 租户谓词与分片物理名在这里算死；子查询用继承后的租户状态递归转换。
-func (b *SelectBuilder) BuildQuery(scope gooq.QueryScope) (gooq.QueryRef, error) {
+// BuildQuery 把构建器转成语句数据。分片物理名在这里算死；子查询递归转换。
+func (b *SelectBuilder) BuildQuery() (gooq.QueryRef, error) {
 	if b.buildErr != nil {
 		return gooq.QueryRef{}, b.buildErr
-	}
-	tenant := effectiveTenantScope(scope, b.untenant, b.hasTenantIDs, b.tenantIDs)
-	if err := checkTenantJoins(tenant, b.from, b.joins); err != nil {
-		return gooq.QueryRef{}, err
 	}
 	resolve := gooq.NewResolveContext(gooq.TableBaseOf(b.from), b.hasShardValue, b.shardingValue)
 	stmt := gooq.SelectStatement{
@@ -72,100 +63,79 @@ func (b *SelectBuilder) BuildQuery(scope gooq.QueryScope) (gooq.QueryRef, error)
 		Lock:      gooq.LockClause{Mode: b.lock, Wait: b.lockWait},
 	}
 	var err error
-	if stmt.From, err = resolve.TableRef(b.from, tenant); err != nil {
+	if stmt.From, err = resolve.TableRef(b.from); err != nil {
 		return gooq.QueryRef{}, err
 	}
 	stmt.Joins = make([]gooq.JoinClause, 0, len(b.joins))
 	for _, j := range b.joins {
 		clause := gooq.JoinClause{Kind: j.kind}
-		if clause.Table, err = resolve.TableRef(j.table, tenant); err != nil {
+		if clause.Table, err = resolve.TableRef(j.table); err != nil {
 			return gooq.QueryRef{}, err
 		}
 		for _, c := range j.on {
-			expr, err := resolve.Expr(gooq.AND(c), tenant)
+			expr, err := resolve.Expr(gooq.AND(c))
 			if err != nil {
 				return gooq.QueryRef{}, err
 			}
 			clause.On = append(clause.On, expr)
 		}
 		if !joinSoftDeleteInWhere(j.kind) {
-			soft, err := b.buildSoftDeleteExpr(resolve, tenant, j.table)
+			soft, err := b.buildSoftDeleteExpr(resolve, j.table)
 			if err != nil {
 				return gooq.QueryRef{}, err
 			}
 			if soft != nil {
 				clause.On = append(clause.On, soft)
 			}
-			tenantExpr, err := buildTenantExpr(resolve, tenant, j.table)
-			if err != nil {
-				return gooq.QueryRef{}, err
-			}
-			if tenantExpr != nil {
-				clause.On = append(clause.On, tenantExpr)
-			}
 		}
 		stmt.Joins = append(stmt.Joins, clause)
 	}
-	where := make([]gooq.Expression, 0, len(b.conditions)+1+2*len(b.joins))
+	where := make([]gooq.Expression, 0, len(b.conditions)+1+len(b.joins))
 	for _, c := range b.conditions {
-		expr, err := resolve.Expr(gooq.AND(c), tenant)
+		expr, err := resolve.Expr(gooq.AND(c))
 		if err != nil {
 			return gooq.QueryRef{}, err
 		}
 		where = append(where, expr)
 	}
-	softMain, err := b.buildSoftDeleteExpr(resolve, tenant, b.from)
+	softMain, err := b.buildSoftDeleteExpr(resolve, b.from)
 	if err != nil {
 		return gooq.QueryRef{}, err
 	}
 	if softMain != nil {
 		where = append(where, softMain)
 	}
-	tenantMain, err := buildTenantExpr(resolve, tenant, b.from)
-	if err != nil {
-		return gooq.QueryRef{}, err
-	}
-	if tenantMain != nil {
-		where = append(where, tenantMain)
-	}
 	for _, j := range b.joins {
 		if !joinSoftDeleteInWhere(j.kind) {
 			continue
 		}
-		soft, err := b.buildSoftDeleteExpr(resolve, tenant, j.table)
+		soft, err := b.buildSoftDeleteExpr(resolve, j.table)
 		if err != nil {
 			return gooq.QueryRef{}, err
 		}
 		if soft != nil {
 			where = append(where, soft)
 		}
-		tenantExpr, err := buildTenantExpr(resolve, tenant, j.table)
-		if err != nil {
-			return gooq.QueryRef{}, err
-		}
-		if tenantExpr != nil {
-			where = append(where, tenantExpr)
-		}
 	}
 	stmt.Where = where
-	if stmt.Fields, err = resolveExprs(resolve, tenant, b.fields); err != nil {
+	if stmt.Fields, err = resolveExprs(resolve, b.fields); err != nil {
 		return gooq.QueryRef{}, err
 	}
-	if stmt.GroupBy, err = resolveExprs(resolve, tenant, b.groupBy); err != nil {
+	if stmt.GroupBy, err = resolveExprs(resolve, b.groupBy); err != nil {
 		return gooq.QueryRef{}, err
 	}
 	if b.groupExtSets != nil {
 		stmt.GroupExtSets = make([][]gooq.Expression, len(b.groupExtSets))
 		for i, set := range b.groupExtSets {
-			if stmt.GroupExtSets[i], err = resolveExprs(resolve, tenant, set); err != nil {
+			if stmt.GroupExtSets[i], err = resolveExprs(resolve, set); err != nil {
 				return gooq.QueryRef{}, err
 			}
 		}
 	}
-	if stmt.Having, err = resolveExprs(resolve, tenant, b.having); err != nil {
+	if stmt.Having, err = resolveExprs(resolve, b.having); err != nil {
 		return gooq.QueryRef{}, err
 	}
-	if stmt.OrderBy, err = resolveExprs(resolve, tenant, b.orderBy); err != nil {
+	if stmt.OrderBy, err = resolveExprs(resolve, b.orderBy); err != nil {
 		return gooq.QueryRef{}, err
 	}
 	if len(b.ctes) > 0 {
@@ -174,7 +144,7 @@ func (b *SelectBuilder) BuildQuery(scope gooq.QueryScope) (gooq.QueryRef, error)
 			if cte.query == nil {
 				return gooq.QueryRef{}, fmt.Errorf("gooq: CTE query is required")
 			}
-			ref, err := cte.query.BuildQuery(tenant)
+			ref, err := cte.query.BuildQuery()
 			if err != nil {
 				return gooq.QueryRef{}, err
 			}
@@ -187,7 +157,7 @@ func (b *SelectBuilder) BuildQuery(scope gooq.QueryScope) (gooq.QueryRef, error)
 			if setOp.query == nil {
 				return gooq.QueryRef{}, fmt.Errorf("gooq: set operation query is required")
 			}
-			ref, err := setOp.query.BuildQuery(tenant)
+			ref, err := setOp.query.BuildQuery()
 			if err != nil {
 				return gooq.QueryRef{}, err
 			}
@@ -197,13 +167,13 @@ func (b *SelectBuilder) BuildQuery(scope gooq.QueryScope) (gooq.QueryRef, error)
 	return gooq.QueryRef{Statement: &stmt, Alias: b.alias}, nil
 }
 
-func resolveExprs(resolve *gooq.ResolveContext, scope gooq.QueryScope, exprs []gooq.Expression) ([]gooq.Expression, error) {
+func resolveExprs(resolve *gooq.ResolveContext, exprs []gooq.Expression) ([]gooq.Expression, error) {
 	if len(exprs) == 0 {
 		return exprs, nil
 	}
 	out := make([]gooq.Expression, len(exprs))
 	for i, expr := range exprs {
-		converted, err := resolve.Expr(expr, scope)
+		converted, err := resolve.Expr(expr)
 		if err != nil {
 			return nil, err
 		}
@@ -212,7 +182,7 @@ func resolveExprs(resolve *gooq.ResolveContext, scope gooq.QueryScope, exprs []g
 	return out, nil
 }
 
-func (b *SelectBuilder) buildSoftDeleteExpr(resolve *gooq.ResolveContext, scope gooq.QueryScope, table gooq.Table) (gooq.Expression, error) {
+func (b *SelectBuilder) buildSoftDeleteExpr(resolve *gooq.ResolveContext, table gooq.Table) (gooq.Expression, error) {
 	if b.unscoped || table == nil || table.Meta() == nil {
 		return nil, nil
 	}
@@ -227,5 +197,5 @@ func (b *SelectBuilder) buildSoftDeleteExpr(resolve *gooq.ResolveContext, scope 
 	if err != nil {
 		return nil, err
 	}
-	return resolve.Expr(expr, scope)
+	return resolve.Expr(expr)
 }

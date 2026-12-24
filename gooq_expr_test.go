@@ -23,7 +23,7 @@ func renderExpr(spec gooq.DialectSpec, e gooq.Expression) (string, []any) {
 func renderExprWithErr(spec gooq.DialectSpec, e gooq.Expression) (string, []any, error) {
 	rc := gooq.NewRenderContext(spec)
 	resolve := gooq.NewResolveContext(nil, false, nil)
-	normalized, err := resolve.Expr(e, gooq.QueryScope{})
+	normalized, err := resolve.Expr(e)
 	if err != nil {
 		return "", nil, err
 	}

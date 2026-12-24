@@ -12,17 +12,13 @@ import (
 type dmlBuild struct {
 	b       *DMLBuilder
 	spec    gooq.DialectSpec
-	scope   gooq.QueryScope
 	resolve *gooq.ResolveContext
 }
 
 func (b *DMLBuilder) newDMLBuild(spec gooq.DialectSpec) *dmlBuild {
-	initial := initialTenantScope(b.hasCtxTenant, b.ctxTenant)
-	scope := effectiveTenantScope(initial, b.untenant, b.hasTenantIDs, b.tenantIDs)
 	return &dmlBuild{
 		b:       b,
 		spec:    spec,
-		scope:   scope,
 		resolve: gooq.NewResolveContext(gooq.TableBaseOf(b.table), b.hasShardValue, b.shardingValue),
 	}
 }
@@ -58,12 +54,6 @@ func (b *DMLBuilder) ToSql(spec gooq.DialectSpec) (string, []any, error) {
 		if len(b.setValues) == 0 {
 			return "", nil, fmt.Errorf("gooq: update data is empty")
 		}
-		if err := b.rejectTenantSets(spec, build.scope, b.setValues); err != nil {
-			return "", nil, err
-		}
-		if err := checkTenantJoins(build.scope, b.table, b.joins); err != nil {
-			return "", nil, err
-		}
 		stmt, err := build.updateStatement(b.setValues, nil, true)
 		if err != nil {
 			return "", nil, err
@@ -83,12 +73,12 @@ func (b *DMLBuilder) ToSql(spec gooq.DialectSpec) (string, []any, error) {
 	}
 }
 
-func convertDMLValue(resolve *gooq.ResolveContext, scope gooq.QueryScope, value any, null bool) (any, error) {
+func convertDMLValue(resolve *gooq.ResolveContext, value any, null bool) (any, error) {
 	if null {
 		return value, nil
 	}
 	if expr, ok := value.(gooq.Expression); ok {
-		return resolve.Expr(expr, scope)
+		return resolve.Expr(expr)
 	}
 	return value, nil
 }
@@ -98,12 +88,6 @@ func (d *dmlBuild) insertStatement() (gooq.InsertStatement, error) {
 		return d.insertFromStatement()
 	}
 	b := d.b
-	if err := b.rejectTenantInsert(d.spec, d.scope); err != nil {
-		return gooq.InsertStatement{}, err
-	}
-	if err := b.rejectTenantUpsert(d.spec, d.scope); err != nil {
-		return gooq.InsertStatement{}, err
-	}
 	if len(b.insertRows) == 0 {
 		return gooq.InsertStatement{}, fmt.Errorf("gooq: insert data is empty")
 	}
@@ -125,7 +109,7 @@ func (d *dmlBuild) insertStatement() (gooq.InsertStatement, error) {
 	if len(columns) == 0 {
 		return gooq.InsertStatement{}, fmt.Errorf("gooq: insert columns is empty")
 	}
-	tableRef, err := d.resolve.TableRef(b.table, d.scope)
+	tableRef, err := d.resolve.TableRef(b.table)
 	if err != nil {
 		return gooq.InsertStatement{}, err
 	}
@@ -138,7 +122,7 @@ func (d *dmlBuild) insertStatement() (gooq.InsertStatement, error) {
 				if cv.column != column {
 					continue
 				}
-				value, err := convertDMLValue(d.resolve, d.scope, cv.value, cv.null)
+				value, err := convertDMLValue(d.resolve, cv.value, cv.null)
 				if err != nil {
 					return gooq.InsertStatement{}, err
 				}
@@ -168,9 +152,6 @@ func (d *dmlBuild) insertStatement() (gooq.InsertStatement, error) {
 
 func (d *dmlBuild) insertFromStatement() (gooq.InsertStatement, error) {
 	b := d.b
-	if err := b.rejectTenantInsertFrom(d.spec, d.scope); err != nil {
-		return gooq.InsertStatement{}, err
-	}
 	// 列清单：优先子查询字段的列名，否则表全列。
 	var columns []string
 	if b.selectBuilder != nil && len(b.selectBuilder.fields) > 0 {
@@ -189,11 +170,11 @@ func (d *dmlBuild) insertFromStatement() (gooq.InsertStatement, error) {
 	if b.selectBuilder == nil {
 		return gooq.InsertStatement{}, fmt.Errorf("gooq: insert-from query is required")
 	}
-	tableRef, err := d.resolve.TableRef(b.table, d.scope)
+	tableRef, err := d.resolve.TableRef(b.table)
 	if err != nil {
 		return gooq.InsertStatement{}, err
 	}
-	ref, err := b.selectBuilder.BuildQuery(d.scope)
+	ref, err := b.selectBuilder.BuildQuery()
 	if err != nil {
 		return gooq.InsertStatement{}, err
 	}
@@ -216,7 +197,7 @@ func (d *dmlBuild) upsertClause() (*gooq.UpsertClause, error) {
 	}
 	updates := make([]gooq.Assignment, 0, len(b.upsert.updateMap))
 	for _, column := range slices.Sorted(maps.Keys(b.upsert.updateMap)) {
-		value, err := convertDMLValue(d.resolve, d.scope, b.upsert.updateMap[column], false)
+		value, err := convertDMLValue(d.resolve, b.upsert.updateMap[column], false)
 		if err != nil {
 			return nil, err
 		}
@@ -232,7 +213,7 @@ func (d *dmlBuild) upsertClause() (*gooq.UpsertClause, error) {
 func (d *dmlBuild) buildAssignments(sets []columnValue) ([]gooq.Assignment, error) {
 	out := make([]gooq.Assignment, len(sets))
 	for i, cv := range sets {
-		value, err := convertDMLValue(d.resolve, d.scope, cv.value, cv.null)
+		value, err := convertDMLValue(d.resolve, cv.value, cv.null)
 		if err != nil {
 			return nil, err
 		}
@@ -242,33 +223,24 @@ func (d *dmlBuild) buildAssignments(sets []columnValue) ([]gooq.Assignment, erro
 }
 
 func (d *dmlBuild) buildReturning() ([]gooq.Expression, error) {
-	return resolveExprs(d.resolve, d.scope, d.b.returning)
+	return resolveExprs(d.resolve, d.b.returning)
 }
 
 func (d *dmlBuild) joinClauses() ([]gooq.JoinClause, error) {
 	b := d.b
 	clauses := make([]gooq.JoinClause, 0, len(b.joins))
 	for _, j := range b.joins {
-		tableRef, err := d.resolve.TableRef(j.table, d.scope)
+		tableRef, err := d.resolve.TableRef(j.table)
 		if err != nil {
 			return nil, err
 		}
 		clause := gooq.JoinClause{Kind: j.kind, Table: tableRef}
 		for _, c := range j.on {
-			expr, err := d.resolve.Expr(gooq.AND(c), d.scope)
+			expr, err := d.resolve.Expr(gooq.AND(c))
 			if err != nil {
 				return nil, err
 			}
 			clause.On = append(clause.On, expr)
-		}
-		if !joinSoftDeleteInWhere(j.kind) {
-			tenantExpr, err := buildTenantExpr(d.resolve, d.scope, j.table)
-			if err != nil {
-				return nil, err
-			}
-			if tenantExpr != nil {
-				clause.On = append(clause.On, tenantExpr)
-			}
 		}
 		clauses = append(clauses, clause)
 	}
@@ -277,33 +249,14 @@ func (d *dmlBuild) joinClauses() ([]gooq.JoinClause, error) {
 
 func (d *dmlBuild) whereExprs(keyExprs []gooq.Expression) ([]gooq.Expression, error) {
 	b := d.b
-	where := make([]gooq.Expression, 0, len(keyExprs)+len(b.conditions)+1+len(b.joins))
+	where := make([]gooq.Expression, 0, len(keyExprs)+len(b.conditions))
 	where = append(where, keyExprs...)
 	for _, c := range b.conditions {
-		expr, err := d.resolve.Expr(gooq.AND(c), d.scope)
+		expr, err := d.resolve.Expr(gooq.AND(c))
 		if err != nil {
 			return nil, err
 		}
 		where = append(where, expr)
-	}
-	tenantExpr, err := buildTenantExpr(d.resolve, d.scope, b.table)
-	if err != nil {
-		return nil, err
-	}
-	if tenantExpr != nil {
-		where = append(where, tenantExpr)
-	}
-	for _, j := range b.joins {
-		if !joinSoftDeleteInWhere(j.kind) {
-			continue
-		}
-		tenantJoin, err := buildTenantExpr(d.resolve, d.scope, j.table)
-		if err != nil {
-			return nil, err
-		}
-		if tenantJoin != nil {
-			where = append(where, tenantJoin)
-		}
 	}
 	return where, nil
 }
@@ -314,7 +267,7 @@ func (d *dmlBuild) keyExprs(keys []columnValue) ([]gooq.Expression, error) {
 	}
 	out := make([]gooq.Expression, len(keys))
 	for i, cv := range keys {
-		expr, err := d.resolve.Expr(gooq.NewField[any]("", cv.column).Eq(cv.value), d.scope)
+		expr, err := d.resolve.Expr(gooq.NewField[any]("", cv.column).Eq(cv.value))
 		if err != nil {
 			return nil, err
 		}
@@ -325,7 +278,7 @@ func (d *dmlBuild) keyExprs(keys []columnValue) ([]gooq.Expression, error) {
 
 func (d *dmlBuild) updateStatement(sets []columnValue, keyExprs []gooq.Expression, withReturning bool) (gooq.UpdateStatement, error) {
 	b := d.b
-	tableRef, err := d.resolve.TableRef(b.table, d.scope)
+	tableRef, err := d.resolve.TableRef(b.table)
 	if err != nil {
 		return gooq.UpdateStatement{}, err
 	}
@@ -363,10 +316,7 @@ func (d *dmlBuild) renderDelete(rc *gooq.RenderContext, spec gooq.DialectSpec) (
 			return d.renderSoftDelete(rc, spec, softField)
 		}
 	}
-	if err := checkTenantJoins(d.scope, b.table, b.joins); err != nil {
-		return "", nil, err
-	}
-	tableRef, err := d.resolve.TableRef(b.table, d.scope)
+	tableRef, err := d.resolve.TableRef(b.table)
 	if err != nil {
 		return "", nil, err
 	}
@@ -406,10 +356,7 @@ func (d *dmlBuild) renderSoftDelete(rc *gooq.RenderContext, spec gooq.DialectSpe
 	if !ok {
 		return "", nil, fmt.Errorf("gooq: soft delete column %q has unsupported type %q", softField.ColumnName, softField.LocalType)
 	}
-	if err := checkTenantJoins(d.scope, b.table, b.joins); err != nil {
-		return "", nil, err
-	}
-	tableRef, err := d.resolve.TableRef(b.table, d.scope)
+	tableRef, err := d.resolve.TableRef(b.table)
 	if err != nil {
 		return "", nil, err
 	}
@@ -517,9 +464,6 @@ func (b *DMLBuilder) renderBatchDML(spec gooq.DialectSpec) ([]string, [][]any, e
 			return nil, nil, err
 		}
 		build := b.newDMLBuild(spec)
-		if err := b.rejectTenantSets(spec, build.scope, sets); err != nil {
-			return nil, nil, err
-		}
 		keyExprs, err := build.keyExprs(where)
 		if err != nil {
 			return nil, nil, err
@@ -560,7 +504,7 @@ func (d *dmlBuild) renderBatchDelete(rc *gooq.RenderContext, spec gooq.DialectSp
 		if !ok {
 			return "", fmt.Errorf("gooq: soft delete column %q has unsupported type %q", softField.ColumnName, softField.LocalType)
 		}
-		tableRef, err := d.resolve.TableRef(b.table, d.scope)
+		tableRef, err := d.resolve.TableRef(b.table)
 		if err != nil {
 			return "", err
 		}
@@ -585,7 +529,7 @@ func (d *dmlBuild) renderBatchDelete(rc *gooq.RenderContext, spec gooq.DialectSp
 		}
 		return sqlText, nil
 	}
-	tableRef, err := d.resolve.TableRef(b.table, d.scope)
+	tableRef, err := d.resolve.TableRef(b.table)
 	if err != nil {
 		return "", err
 	}

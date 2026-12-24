@@ -4,7 +4,7 @@ English | [简体中文](README.zh_CN.MD)
 
 `gooq-gen` is the code generation tool for [gooq](https://github.com/lanceadd/gooq). It connects to a database and generates typed table objects (`table/`) plus scan and write models (`model/`).
 
-Library-side configuration, workflow, sharding groups, and tenant integration are documented in the [root README](../README.md#gooq-gen-codegen-tool).
+Library-side configuration, workflow, and sharding groups are documented in the [root README](../README.md#gooq-gen-codegen-tool).
 
 ## Install
 
@@ -36,11 +36,6 @@ gooq:
   gen:
     link: "mysql:root:12345678@tcp(127.0.0.1:3306)/test"
     path: internal
-    tenant:
-      column: tenant_id
-      tables:
-        shop_order: org_id
-        dict: ""
   tables:
     check:
       ignore:
@@ -48,7 +43,6 @@ gooq:
 ```
 
 - `gooq.gen.link` / `gooq.gen.path`: database link and output directory (`internal` by default).
-- `gooq.gen.tenant`: optional. Marks tenant columns; see Tenant below.
 - `gooq.tables.check.ignore`: optional glob list; see Table grouping below.
 
 ## Commands
@@ -151,33 +145,17 @@ func (t *UserTable) ShardBy(value any) *UserTable    { /* ... */ }
 
 `model/user.model.gen.go` defines `UserModel`, a plain struct tagged with `json` and `orm` for `db.Result.Structs` and JSON. `model/user.record.gen.go` defines `UserRecord`, whose fields are `gooq.Property[T]`. `NewUserRecord().SetName("john")` marks columns for `dsl.Insert(...).ValuesOf`; nullable columns also get `SetXxxNull`.
 
-## Tenant
-
-Set `gooq.gen.tenant.column` to mark tenant columns at generation time. A missing or null node leaves generation unchanged. `tables` overrides the column for a logical table; an empty string turns the mark off for that table.
-
-```yaml
-gooq:
-  gen:
-    tenant:
-      column: tenant_id
-      tables:
-        shop_order: org_id
-        dict: ""
-```
-
-Tenant column matching ignores case and underscores. Allowed types are `string`, `uuid.UUID`, and the integer widths. Runtime filtering and write checks are documented in the root README.
-
 ## Templates
 
 Run `gooq-gen init` to create `hack/template/table.tmpl`, `meta.tmpl`, `sharding.tmpl`, `register.tmpl`, `model.tmpl`, and `record.tmpl`. `table.tmpl` renders `<logical>.table.gen.go`, `meta.tmpl` renders `<logical>.meta.gen.go`, `sharding.tmpl` renders `<logical>.sharding.gen.go` for sharded tables, and `register.tmpl` renders the package-level `gooq_sharding.gen.go`. Generation prefers these files and falls back to the embedded template; each run prints every used template's source (`builtin` or the local file path). Edit and re-run to apply; delete one to fall back. `init` never overwrites existing files.
 
 Templates are Go templates rendering structured data:
 
-- `table.tmpl`, `meta.tmpl`, `sharding.tmpl`: `Package`, `GooqRef` (`gooq.`, empty when the output package is `gooq`), `GooqImport`, `Imports` (import paths required by the field types), `TableName`, `GoName`, `Schema`, `Sharding`, `Shards`, and `Fields` (`Column`, `GoName`, `GoType`, `LocalType`, `Primary`, `AutoIncrement`, `Unique`, `SoftDelete`, `Tenant`).
+- `table.tmpl`, `meta.tmpl`, `sharding.tmpl`: `Package`, `GooqRef` (`gooq.`, empty when the output package is `gooq`), `GooqImport`, `Imports` (import paths required by the field types), `TableName`, `GoName`, `Schema`, `Sharding`, `Shards`, and `Fields` (`Column`, `GoName`, `GoType`, `LocalType`, `Primary`, `AutoIncrement`, `Unique`, `SoftDelete`).
 - `register.tmpl`: `Package`, `GooqRef`, `GooqImport`, and `Tables` (`Logical`, `GoName`), sorted by `GoName`.
 - `model.tmpl`, `record.tmpl`: `Package`, `GooqImport`, `Imports`, `TableName`, `ModelType`, `RecordType`, and `Fields` (`Column`, `GoName`, `GoType`, `FieldType`, `JSONName`, `Tag`, `Nullable`).
 
-Setters, `Assignments`, `ToModel`, and `New<Record>From` are rendered from `record.tmpl`, so method bodies are customizable. Name-conflict checks, invalid identifiers, and tenant-column validation stay in `gooq-gen` and fail before rendering.
+Setters, `Assignments`, `ToModel`, and `New<Record>From` are rendered from `record.tmpl`, so method bodies are customizable. Name-conflict checks and invalid identifiers stay in `gooq-gen` and fail before rendering.
 
 ## Drivers
 

@@ -27,7 +27,6 @@
 
 **Built-in policies**
 - Soft delete: predicates from `TableMeta`, join-aware placement, and automatic delete rewrite.
-- Row-level multi-tenancy: automatic predicates, context or statement values, scoped `UnTenant()`, and write / conflict-target checks.
 - Sharding: injected `ShardingRule`, table-level or query-level `ShardBy`, `Physical()`, scope isolation, failure on a missing shard value, and dynamic shard creation with `CreateTableLike`.
 - Caching: single-query and counted-page caches, pluggable adapters and codec, and group-aware keys.
 - Validation: construction-time errors, dialect capability checks, and unsupported features fail before execution.
@@ -35,4 +34,4 @@
 **Dialects and tooling**
 - Eight built-in dialects in `dialect/<db>` packages: MySQL, MariaDB, TiDB, OceanBase, PostgreSQL, GaussDB, Dameng, and SQLite, plus custom `DialectSpec` implementations with optional capability interfaces.
 - Eight built-in drivers and custom `db.Driver` registration; each driver returns its dialect package's `Spec`, so blank-importing a driver supplies both the connection and the dialect.
-- `gooq-gen`: typed tables and models, custom templates, sharding groups, tenant columns, `tables init/check/diff`, and dynamic shard ignore patterns.
+- `gooq-gen`: typed tables and models, custom templates, sharding groups, `tables init/check/diff`, and dynamic shard ignore patterns.

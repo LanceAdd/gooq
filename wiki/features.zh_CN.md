@@ -27,7 +27,6 @@
 
 **内置策略**
 - 软删除：来自 `TableMeta` 的自动条件、JOIN 感知、删除自动改写。
-- 行级多租户：自动条件、ctx 或语句级值、作用域内 `UnTenant()`、写入与冲突目标检查。
 - 分片：注入 `ShardingRule`、表级或查询级 `ShardBy`、`Physical()`、作用域隔离、缺分片值报错、`CreateTableLike` 动态建分片。
 - 缓存：单查询缓存和分页计数缓存、可插拔适配器与编码、按配置组区分 key。
 - 校验：构建期错误、方言能力检查、不支持的功能在执行前失败。
@@ -35,4 +34,4 @@
 **方言与工具**
 - 内置 MySQL、MariaDB、TiDB、OceanBase、PostgreSQL、GaussDB、达梦、SQLite 八种方言，分别在各 `dialect/<db>` 包中；支持自定义 `DialectSpec` 和可选能力接口。
 - 内置对应驱动且各自返回同方言包的 `Spec`，空导入驱动同时提供连接与方言；支持自定义 `db.Driver` 注册。
-- `gooq-gen`：类型化 table/model、自定义模板、分片分组、租户列、`tables init/check/diff`、动态分片忽略规则。
+- `gooq-gen`：类型化 table/model、自定义模板、分片分组、`tables init/check/diff`、动态分片忽略规则。

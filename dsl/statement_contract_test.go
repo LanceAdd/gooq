@@ -90,19 +90,12 @@ func TestDsl_BuildErrorsSkipDialectRender(t *testing.T) {
 		calls := 0
 		spec := spyDialect{selectCalls: &calls}
 
-		tenant, id, _ := tenantTable("user", gooq.LocalTypeInt64)
-		sql, args, err := Select(id).From(tenant).ToSql(spec)
-		t.AssertNE(err, nil)
-		t.Assert(err.Error(), `gooq: tenant value is required for "user".tenant_id`)
-		t.Assert(sql, "")
-		t.Assert(args, nil)
-
 		sharded := newShardUserTable(&gooq.TableMeta{
 			TableName: "shard_user",
 			Sharding:  shardUserRule{prefix: "shard_user_", shards: 16},
 			Fields:    shardUserFields,
 		}, "")
-		sql, args, err = Select(sharded.Id).From(sharded).ToSql(spec)
+		sql, args, err := Select(sharded.Id).From(sharded).ToSql(spec)
 		t.AssertNE(err, nil)
 		t.Assert(strings.Contains(err.Error(), "ShardBy is required"), true)
 		t.Assert(sql, "")

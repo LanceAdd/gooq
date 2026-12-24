@@ -5,13 +5,6 @@ import (
 	"strings"
 )
 
-// QueryScope 是构建嵌套查询时从外层继承下来的有效租户状态。
-// 分片值不继承：每个子查询用自己的 ShardBy 和表级分片值。
-type QueryScope struct {
-	TenantDisabled bool
-	TenantIDs      []any
-}
-
 // QueryRef 是构建器转出来的语句值与别名。
 type QueryRef struct {
 	Statement *SelectStatement
@@ -20,7 +13,7 @@ type QueryRef struct {
 
 // QueryBuilder 由 dsl 的查询构建器实现。转换期遇到嵌套查询时调用它把构建器转成语句值。
 type QueryBuilder interface {
-	BuildQuery(scope QueryScope) (QueryRef, error)
+	BuildQuery() (QueryRef, error)
 }
 
 // ResolveContext 是一次语句构建期间的表名与表达式解析状态。
@@ -37,12 +30,12 @@ func NewResolveContext(main *TableBase, hasShard bool, shardValue any) *ResolveC
 }
 
 // TableRef 解析表引用：派生表转成语句值，实表解析分片物理名并带上 schema/别名。
-func (c *ResolveContext) TableRef(table Table, scope QueryScope) (TableRef, error) {
+func (c *ResolveContext) TableRef(table Table) (TableRef, error) {
 	if table == nil {
 		return TableRef{}, nil
 	}
 	if qb, ok := table.(QueryBuilder); ok {
-		ref, err := buildQuery(qb, scope)
+		ref, err := buildQuery(qb)
 		if err != nil {
 			return TableRef{}, err
 		}
@@ -62,7 +55,7 @@ func (c *ResolveContext) TableRef(table Table, scope QueryScope) (TableRef, erro
 }
 
 // Expr 归一表达式树：字段解析成已定名的列节点，子查询构建器转成语句节点，函数选项错误在这里返回。
-func (c *ResolveContext) Expr(expr Expression, scope QueryScope) (Expression, error) {
+func (c *ResolveContext) Expr(expr Expression) (Expression, error) {
 	if expr == nil {
 		return nil, nil
 	}
@@ -74,88 +67,88 @@ func (c *ResolveContext) Expr(expr Expression, scope QueryScope) (Expression, er
 		}
 		return c.normalizeColumn(node)
 	case *subqueryPlaceholder:
-		return c.resolveSubquery(n.qb, scope)
+		return c.resolveSubquery(n.qb)
 	case *subqueryExpr:
 		return n, nil
 	case *existsCondition:
-		subquery, err := c.Expr(n.subquery, scope)
+		subquery, err := c.Expr(n.subquery)
 		if err != nil {
 			return nil, err
 		}
 		return &existsCondition{subquery: subquery, negate: n.negate}, nil
 	case *exprCondition:
-		left, err := c.Expr(n.left, scope)
+		left, err := c.Expr(n.left)
 		if err != nil {
 			return nil, err
 		}
-		value, err := c.exprValue(n.value, scope)
+		value, err := c.exprValue(n.value)
 		if err != nil {
 			return nil, err
 		}
 		return &exprCondition{left: left, op: n.op, value: value}, nil
 	case *fieldCondition:
-		column, err := c.Expr(n.column, scope)
+		column, err := c.Expr(n.column)
 		if err != nil {
 			return nil, err
 		}
-		value, err := c.exprValue(n.value, scope)
+		value, err := c.exprValue(n.value)
 		if err != nil {
 			return nil, err
 		}
-		values, err := c.exprValues(n.values, scope)
+		values, err := c.exprValues(n.values)
 		if err != nil {
 			return nil, err
 		}
 		var subquery Expression
 		if n.subquery != nil {
-			subquery, err = c.Expr(n.subquery, scope)
+			subquery, err = c.Expr(n.subquery)
 			if err != nil {
 				return nil, err
 			}
 		}
 		return &fieldCondition{column: column, op: n.op, value: value, values: values, subquery: subquery}, nil
 	case *groupCondition:
-		conditions, err := c.exprList(n.conditions, scope)
+		conditions, err := c.exprList(n.conditions)
 		if err != nil {
 			return nil, err
 		}
 		return &groupCondition{op: n.op, conditions: conditions}, nil
 	case *wrappedCondition:
-		inner, err := c.Expr(n.expr, scope)
+		inner, err := c.Expr(n.expr)
 		if err != nil {
 			return nil, err
 		}
 		return &wrappedCondition{expr: inner}, nil
 	case *arithExpr:
-		left, err := c.exprValue(n.left, scope)
+		left, err := c.exprValue(n.left)
 		if err != nil {
 			return nil, err
 		}
-		right, err := c.exprValue(n.right, scope)
+		right, err := c.exprValue(n.right)
 		if err != nil {
 			return nil, err
 		}
 		return &arithExpr{op: n.op, left: left, right: right}, nil
 	case *negateExpr:
-		inner, err := c.Expr(n.expr, scope)
+		inner, err := c.Expr(n.expr)
 		if err != nil {
 			return nil, err
 		}
 		return &negateExpr{expr: inner}, nil
 	case *distinctExpr:
-		inner, err := c.Expr(n.expr, scope)
+		inner, err := c.Expr(n.expr)
 		if err != nil {
 			return nil, err
 		}
 		return &distinctExpr{expr: inner}, nil
 	case *castExpr:
-		inner, err := c.Expr(n.expr, scope)
+		inner, err := c.Expr(n.expr)
 		if err != nil {
 			return nil, err
 		}
 		return &castExpr{expr: inner, localType: n.localType}, nil
 	case *orderDirExpr:
-		inner, err := c.Expr(n.expr, scope)
+		inner, err := c.Expr(n.expr)
 		if err != nil {
 			return nil, err
 		}
@@ -163,29 +156,29 @@ func (c *ResolveContext) Expr(expr Expression, scope QueryScope) (Expression, er
 	case *caseExpr:
 		whens := make([]whenThenClause, len(n.whens))
 		for i, w := range n.whens {
-			when, err := c.Expr(w.when, scope)
+			when, err := c.Expr(w.when)
 			if err != nil {
 				return nil, err
 			}
-			then, err := c.exprValue(w.then, scope)
+			then, err := c.exprValue(w.then)
 			if err != nil {
 				return nil, err
 			}
 			whens[i] = whenThenClause{when: when, then: then}
 		}
-		elseVal, err := c.exprValue(n.elseVal, scope)
+		elseVal, err := c.exprValue(n.elseVal)
 		if err != nil {
 			return nil, err
 		}
 		return &caseExpr{whens: whens, elseVal: elseVal, alias: n.alias}, nil
 	case *literalCondition:
-		left, err := c.Expr(n.left, scope)
+		left, err := c.Expr(n.left)
 		if err != nil {
 			return nil, err
 		}
 		return &literalCondition{left: left, suffix: n.suffix}, nil
 	case *FuncExpr:
-		return c.convertFunc(n, scope)
+		return c.convertFunc(n)
 	case *stringLiteralExpr, *excludedExpr, *rawExpr:
 		return n, nil
 	default:
@@ -193,20 +186,20 @@ func (c *ResolveContext) Expr(expr Expression, scope QueryScope) (Expression, er
 	}
 }
 
-func (c *ResolveContext) exprValue(v any, scope QueryScope) (any, error) {
+func (c *ResolveContext) exprValue(v any) (any, error) {
 	if expr, ok := v.(Expression); ok {
-		return c.Expr(expr, scope)
+		return c.Expr(expr)
 	}
 	return v, nil
 }
 
-func (c *ResolveContext) exprValues(values []any, scope QueryScope) ([]any, error) {
+func (c *ResolveContext) exprValues(values []any) ([]any, error) {
 	if values == nil {
 		return nil, nil
 	}
 	out := make([]any, len(values))
 	for i, v := range values {
-		converted, err := c.exprValue(v, scope)
+		converted, err := c.exprValue(v)
 		if err != nil {
 			return nil, err
 		}
@@ -215,13 +208,13 @@ func (c *ResolveContext) exprValues(values []any, scope QueryScope) ([]any, erro
 	return out, nil
 }
 
-func (c *ResolveContext) exprList(exprs []Expression, scope QueryScope) ([]Expression, error) {
+func (c *ResolveContext) exprList(exprs []Expression) ([]Expression, error) {
 	if exprs == nil {
 		return nil, nil
 	}
 	out := make([]Expression, len(exprs))
 	for i, expr := range exprs {
-		converted, err := c.Expr(expr, scope)
+		converted, err := c.Expr(expr)
 		if err != nil {
 			return nil, err
 		}
@@ -230,7 +223,7 @@ func (c *ResolveContext) exprList(exprs []Expression, scope QueryScope) ([]Expre
 	return out, nil
 }
 
-func (c *ResolveContext) convertFunc(f *FuncExpr, scope QueryScope) (*FuncExpr, error) {
+func (c *ResolveContext) convertFunc(f *FuncExpr) (*FuncExpr, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -242,7 +235,7 @@ func (c *ResolveContext) convertFunc(f *FuncExpr, scope QueryScope) (*FuncExpr, 
 			continue
 		}
 		if expr, ok := part.operand.(Expression); ok && expr != nil {
-			converted, err := c.Expr(expr, scope)
+			converted, err := c.Expr(expr)
 			if err != nil {
 				return nil, err
 			}
@@ -253,18 +246,18 @@ func (c *ResolveContext) convertFunc(f *FuncExpr, scope QueryScope) (*FuncExpr, 
 	}
 	out.parts = parts
 	if f.filter != nil {
-		filter, err := c.Expr(f.filter, scope)
+		filter, err := c.Expr(f.filter)
 		if err != nil {
 			return nil, err
 		}
 		out.filter = filter
 	}
 	if f.over != nil {
-		partitionBy, err := c.exprList(f.over.partitionBy, scope)
+		partitionBy, err := c.exprList(f.over.partitionBy)
 		if err != nil {
 			return nil, err
 		}
-		orderBy, err := c.exprList(f.over.orderBy, scope)
+		orderBy, err := c.exprList(f.over.orderBy)
 		if err != nil {
 			return nil, err
 		}
@@ -278,19 +271,19 @@ func (c *ResolveContext) convertFunc(f *FuncExpr, scope QueryScope) (*FuncExpr, 
 	return out, nil
 }
 
-func (c *ResolveContext) resolveSubquery(qb QueryBuilder, scope QueryScope) (*subqueryExpr, error) {
-	ref, err := buildQuery(qb, scope)
+func (c *ResolveContext) resolveSubquery(qb QueryBuilder) (*subqueryExpr, error) {
+	ref, err := buildQuery(qb)
 	if err != nil {
 		return nil, err
 	}
 	return &subqueryExpr{stmt: ref.Statement, alias: ref.Alias}, nil
 }
 
-func buildQuery(qb QueryBuilder, scope QueryScope) (QueryRef, error) {
+func buildQuery(qb QueryBuilder) (QueryRef, error) {
 	if qb == nil {
 		return QueryRef{}, fmt.Errorf("gooq: subquery is required")
 	}
-	return qb.BuildQuery(scope)
+	return qb.BuildQuery()
 }
 
 func (c *ResolveContext) normalizeColumn(node columnNode) (columnNode, error) {

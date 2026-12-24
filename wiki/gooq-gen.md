@@ -17,11 +17,6 @@ gooq:
   gen:
     link: "mysql:root:pass@tcp(127.0.0.1:3306)/db"
     path: internal
-    tenant:
-      column: tenant_id
-      tables:
-        shop_order: org_id
-        dict: ""
   tables:
     check:
       ignore:
@@ -37,7 +32,7 @@ gooq:
 5. Run `gooq-gen` (or `gooq-gen -l ... -p ...`) to regenerate `table/` and `model/`.
 6. Customize templates under `hack/template/` instead of editing generated files; templates are never overwritten.
 
-Regeneration overwrites the generated files of current tables. Files for tables removed from the database or `hack/gooq.tables.yaml` are not deleted; remove them yourself. `table/gooq_sharding.gen.go` is removed automatically when no sharded groups remain. Write the tenant config before generating when it is used.
+Regeneration overwrites the generated files of current tables. Files for tables removed from the database or `hack/gooq.tables.yaml` are not deleted; remove them yourself. `table/gooq_sharding.gen.go` is removed automatically when no sharded groups remain.
 
 A non-sharded table generates:
 
@@ -53,8 +48,8 @@ A sharded table also gets `table/<logical>.sharding.gen.go` (`RegisterXxxShardin
 - `init` creates `hack/gooq.yaml` and `hack/template/table.tmpl`, `meta.tmpl`, `sharding.tmpl`, `register.tmpl`, `model.tmpl`, `record.tmpl` for customization; existing files are never overwritten.
 - `-d/--debug` turns on debug logging.
 - `-p internal` (the default) writes `internal/table/` and `internal/model/`. The package name is the directory base (`table`, `model`). `table/gooq_sharding.gen.go` is generated only when `hack/gooq.tables.yaml` defines sharded groups.
-- Config file: reads `hack/gooq.yaml` under `gooq.gen` for `link` and `path`; CLI options take priority. `gooq.gen.tenant` is read by the CLI and passed into generation. See [Multi-tenancy](tenancy.md). `gooq.tables.check.ignore` lists glob patterns; see [Sharding](sharding.md) for which tables it skips.
-- Templates: `<hack>/template/table.tmpl`, `meta.tmpl`, `sharding.tmpl`, `register.tmpl`, `model.tmpl`, and `record.tmpl` take precedence over the embedded templates (delete one to fall back); each run prints every used template's source (`builtin` or the local file path). Templates render structured table and field data; `sharding.tmpl` renders the per-table sharding file, `register.tmpl` renders the package-level `gooq_sharding.gen.go`, and setters, `Assignments`, `ToModel`, and `New<Record>From` all come from `record.tmpl`. The template data fields are listed in [cmd/gooq-gen/README.MD](../cmd/gooq-gen/README.MD); name-conflict, invalid-identifier, and tenant-column checks stay in `gooq-gen` and fail before rendering.
+- Config file: reads `hack/gooq.yaml` under `gooq.gen` for `link` and `path`; CLI options take priority. `gooq.tables.check.ignore` lists glob patterns; see [Sharding](sharding.md) for which tables it skips.
+- Templates: `<hack>/template/table.tmpl`, `meta.tmpl`, `sharding.tmpl`, `register.tmpl`, `model.tmpl`, and `record.tmpl` take precedence over the embedded templates (delete one to fall back); each run prints every used template's source (`builtin` or the local file path). Templates render structured table and field data; `sharding.tmpl` renders the per-table sharding file, `register.tmpl` renders the package-level `gooq_sharding.gen.go`, and setters, `Assignments`, `ToModel`, and `New<Record>From` all come from `record.tmpl`. The template data fields are listed in [cmd/gooq-gen/README.MD](../cmd/gooq-gen/README.MD); name-conflict and invalid-identifier checks stay in `gooq-gen` and fail before rendering.
 - `-l/--link` database link; `-p/--path` output directory (default `internal`).
 - Shard groups: `hack/gooq.tables.yaml`, maintained with `gooq-gen tables init`, `tables check`, and `tables diff`. See [Sharding](sharding.md) for the format and ignore rules.
 - `model/<logical>.model.gen.go` defines `UserModel`, a plain struct tagged with `json` and `orm` for `db.Result.Structs` and JSON. `model/<logical>.record.gen.go` defines `UserRecord`, whose fields are `gooq.Property[T]`. `model.NewUserRecord().SetName("john")` marks columns for `ValuesOf`. Nullable columns also get `SetXxxNull`. `ToModel()` copies set values into `UserModel`. `NewUserRecordFrom` marks every column from a `UserModel`.

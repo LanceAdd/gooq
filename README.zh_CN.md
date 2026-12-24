@@ -33,7 +33,6 @@ go get github.com/lanceadd/gooq@latest
 - [事务](wiki/transactions.zh_CN.md) — ctx 传播、嵌套保存点、显式事务。
 - [缓存](wiki/caching.zh_CN.md) — 缓存适配器与编码、单查询缓存、分页计数缓存。
 - [方言](wiki/dialects.zh_CN.md) — 内置方言、自定义 `DialectSpec`、驱动、方言说明。
-- [多租户](wiki/tenancy.zh_CN.md) — 租户配置、取值、作用域、租户表连接、写入、缓存、软删除。
 - [分片](wiki/sharding.zh_CN.md) — 分片分组、规则与 `ShardBy`、物理表名、分片缓存、约定、创建分片表。
 - [gooq-gen（代码生成工具）](wiki/gooq-gen.zh_CN.md) — 生成流程、配置、模板、产物布局。
 - [测试](wiki/testing.zh_CN.md) — 包测试与按 build tag 门控的真实库套件。

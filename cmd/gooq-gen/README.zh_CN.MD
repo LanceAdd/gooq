@@ -4,7 +4,7 @@
 
 `gooq-gen` 是 [gooq](https://github.com/lanceadd/gooq) 的代码生成工具。连接数据库后生成类型化表对象（`table/`）和扫描/写入模型（`model/`）。
 
-库侧的配置、工作流、分片分组和租户接入见 [根 README](../README.zh_CN.md#gooq-gen代码生成工具)。
+库侧的配置、工作流和分片分组见 [根 README](../README.zh_CN.md#gooq-gen代码生成工具)。
 
 ## 安装
 
@@ -36,11 +36,6 @@ gooq:
   gen:
     link: "mysql:root:12345678@tcp(127.0.0.1:3306)/test"
     path: internal
-    tenant:
-      column: tenant_id
-      tables:
-        shop_order: org_id
-        dict: ""
   tables:
     check:
       ignore:
@@ -48,7 +43,6 @@ gooq:
 ```
 
 - `gooq.gen.link` / `gooq.gen.path`：数据库连接和输出目录（默认 `internal`）。
-- `gooq.gen.tenant`：可选，生成时标记租户列，见下面的“租户”。
 - `gooq.tables.check.ignore`：可选通配符列表，见下面的“表分组”。
 
 ## 命令
@@ -151,33 +145,17 @@ func (t *UserTable) ShardBy(value any) *UserTable    { /* ... */ }
 
 `model/user.model.gen.go` 定义 `UserModel`，是带 `json`、`orm` 标签的普通结构体，给 `db.Result.Structs` 和 JSON 用。`model/user.record.gen.go` 定义 `UserRecord`，字段是 `gooq.Property[T]`。`NewUserRecord().SetName("john")` 标记要写入的列，交给 `dsl.Insert(...).ValuesOf`；可空列另外生成 `SetXxxNull`。
 
-## 租户
-
-配置 `gooq.gen.tenant.column` 后，生成时会把租户列标记进元数据。没有这个节点或为 null 时行为不变。`tables` 可以给单个逻辑表换列名；空字符串表示这张表不标记。
-
-```yaml
-gooq:
-  gen:
-    tenant:
-      column: tenant_id
-      tables:
-        shop_order: org_id
-        dict: ""
-```
-
-匹配租户列时忽略大小写和下划线。允许的类型是 `string`、`uuid.UUID` 和各宽度整数。运行时的过滤和写入检查见根目录 README。
-
 ## 模板
 
 运行 `gooq-gen init` 生成 `hack/template/table.tmpl`、`meta.tmpl`、`sharding.tmpl`、`register.tmpl`、`model.tmpl`、`record.tmpl`。`table.tmpl` 生成 `<逻辑表>.table.gen.go`，`meta.tmpl` 生成 `<逻辑表>.meta.gen.go`，`sharding.tmpl` 给分片表生成 `<逻辑表>.sharding.gen.go`，`register.tmpl` 生成包级 `gooq_sharding.gen.go`。生成时优先使用这些文件，缺失时回退内置模板；每次运行打印用到的模板来源（`builtin` 或本地文件路径）。修改后重新运行即可生效；删除其中一个即回退。`init` 不覆盖已有文件。
 
 模板是渲染结构化数据的 Go 模板：
 
-- `table.tmpl`、`meta.tmpl`、`sharding.tmpl`：`Package`、`GooqRef`（`gooq.`，输出包本身是 `gooq` 时为空）、`GooqImport`、`Imports`（字段类型需要的 import 路径）、`TableName`、`GoName`、`Schema`、`Sharding`、`Shards`、`Fields`（`Column`、`GoName`、`GoType`、`LocalType`、`Primary`、`AutoIncrement`、`Unique`、`SoftDelete`、`Tenant`）。
+- `table.tmpl`、`meta.tmpl`、`sharding.tmpl`：`Package`、`GooqRef`（`gooq.`，输出包本身是 `gooq` 时为空）、`GooqImport`、`Imports`（字段类型需要的 import 路径）、`TableName`、`GoName`、`Schema`、`Sharding`、`Shards`、`Fields`（`Column`、`GoName`、`GoType`、`LocalType`、`Primary`、`AutoIncrement`、`Unique`、`SoftDelete`）。
 - `register.tmpl`：`Package`、`GooqRef`、`GooqImport`、`Tables`（`Logical`、`GoName`，按 `GoName` 排序）。
 - `model.tmpl`、`record.tmpl`：`Package`、`GooqImport`、`Imports`、`TableName`、`ModelType`、`RecordType`、`Fields`（`Column`、`GoName`、`GoType`、`FieldType`、`JSONName`、`Tag`、`Nullable`）。
 
-setter、`Assignments`、`ToModel`、`New<Record>From` 都由 `record.tmpl` 渲染，方法体可定制。字段名冲突、非法标识符和租户列校验仍在 `gooq-gen` 里，渲染前失败。
+setter、`Assignments`、`ToModel`、`New<Record>From` 都由 `record.tmpl` 渲染，方法体可定制。字段名冲突和非法标识符校验仍在 `gooq-gen` 里，渲染前失败。
 
 ## 驱动
 

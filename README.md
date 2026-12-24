@@ -33,7 +33,6 @@ Driver packages (`github.com/lanceadd/gooq/drivers/<db>`) are separate modules: 
 - [Transactions](wiki/transactions.md) — ctx propagation, nested savepoints, explicit transactions.
 - [Caching](wiki/caching.md) — cache adapters and codec, single-query cache, counted-page cache.
 - [Dialects](wiki/dialects.md) — built-in dialects, custom `DialectSpec`, drivers, dialect notes.
-- [Multi-tenancy](wiki/tenancy.md) — tenant configuration, values, scope, tenant joins, writes, caching, soft delete.
 - [Sharding](wiki/sharding.md) — sharding groups, rules and `ShardBy`, physical names, sharded caching, conventions, creating shard tables.
 - [gooq-gen (codegen tool)](wiki/gooq-gen.md) — generation workflow, configuration, templates, generated layout.
 - [Testing](wiki/testing.md) — package tests and live driver suites behind build tags.

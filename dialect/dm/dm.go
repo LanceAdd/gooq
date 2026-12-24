@@ -45,9 +45,6 @@ func (Spec) Quote(ident string) string {
 	return `"` + strings.ToUpper(strings.ReplaceAll(ident, `"`, `""`)) + `"`
 }
 
-// FoldIdent 为 true：Quote 会把标识符折成大写，大小写不同的写法是同一列。
-func (Spec) FoldIdent() bool { return true }
-
 func (Spec) Placeholder(int) string { return "?" }
 
 func (Spec) CastType(localType gooq.LocalType) string {
@@ -58,9 +55,6 @@ func (Spec) CastType(localType gooq.LocalType) string {
 func (Spec) RenderExcluded(rc *gooq.RenderContext, column string) string {
 	return "T2." + rc.Quote(column)
 }
-
-// UpsertConflictTarget 为 true：MERGE 的 ON 使用调用方给出的冲突列。
-func (Spec) UpsertConflictTarget() bool { return true }
 
 // ReleaseSavepoint 为 false：达梦没有 RELEASE SAVEPOINT。
 // 嵌套事务提交时保留保存点，由外层事务结束或同名保存点覆盖。

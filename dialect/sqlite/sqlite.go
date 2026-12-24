@@ -40,9 +40,6 @@ func (Spec) Quote(ident string) string {
 	return `"` + strings.ReplaceAll(ident, `"`, `""`) + `"`
 }
 
-// FoldIdent 为 true：SQLite 的 ASCII 列名不区分大小写。
-func (Spec) FoldIdent() bool { return true }
-
 func (Spec) Placeholder(int) string { return "?" }
 
 func (Spec) CastType(localType gooq.LocalType) string {
@@ -52,9 +49,6 @@ func (Spec) CastType(localType gooq.LocalType) string {
 func (Spec) RenderExcluded(rc *gooq.RenderContext, column string) string {
 	return "EXCLUDED." + rc.Quote(column)
 }
-
-// UpsertConflictTarget 为 true：ON CONFLICT 使用调用方给出的冲突列。
-func (Spec) UpsertConflictTarget() bool { return true }
 
 func (Spec) RenderSelect(rc *gooq.RenderContext, stmt gooq.SelectStatement) (string, error) {
 	var sql strings.Builder

@@ -28,7 +28,6 @@ type TableField struct {
 	AutoIncrement bool
 	Unique        bool
 	SoftDelete    bool
-	Tenant        bool
 }
 
 // ModelData 是 model/ 包下模板的渲染数据（每张逻辑表一份）。

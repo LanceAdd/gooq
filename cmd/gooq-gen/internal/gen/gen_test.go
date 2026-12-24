@@ -482,7 +482,7 @@ func TestGenerateSpecialTypes(t *testing.T) {
 			{Name: "span", LocalType: gooq.LocalTypeString},
 			{Name: "email", LocalType: gooq.LocalTypeString, Unique: true},
 		}
-		tableContent, metaContent, _, err := generateTableContents(context.Background(), database, tableSpec{Physical: "sample", Logical: "sample"}, "table", columns, tenantSettings{})
+		tableContent, metaContent, _, err := generateTableContents(context.Background(), database, tableSpec{Physical: "sample", Logical: "sample"}, "table", columns)
 		t.AssertNil(err)
 		t.Assert(gstr.Contains(tableContent, "gooq.Field[string]"), true)
 		t.Assert(gstr.Contains(metaContent, `LocalType: gooq.LocalTypeDecimal`), true)

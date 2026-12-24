@@ -20,24 +20,20 @@ import (
 //go:embed template/*
 var gooqTemplateFS embed.FS
 
-func generateTable(ctx context.Context, database *db.DB, specs []tableSpec, dirPathTable string, tenant TenantConfig) {
-	tenantCfg, err := tenantSettingsFrom(tenant)
-	if err != nil {
-		mlog.Fatalf("%+v", err)
-	}
+func generateTable(ctx context.Context, database *db.DB, specs []tableSpec, dirPathTable string) {
 	for _, spec := range specs {
-		generateTableSingle(ctx, database, spec, dirPathTable, tenantCfg)
+		generateTableSingle(ctx, database, spec, dirPathTable)
 	}
 	generateShardingRegister(specs, dirPathTable)
 }
 
-func generateTableSingle(ctx context.Context, database *db.DB, spec tableSpec, dirPathTable string, tenantCfg tenantSettings) {
+func generateTableSingle(ctx context.Context, database *db.DB, spec tableSpec, dirPathTable string) {
 	columns, err := database.TableFields(ctx, spec.Physical)
 	if err != nil {
 		mlog.Fatalf(`fetching tables fields failed for table "%s": %+v`, spec.Physical, err)
 	}
 	fileName := formatFileName(spec.Logical, "")
-	tableContent, metaContent, shardingContent, err := generateTableContents(ctx, database, spec, dirPathTable, columns, tenantCfg)
+	tableContent, metaContent, shardingContent, err := generateTableContents(ctx, database, spec, dirPathTable, columns)
 	if err != nil {
 		mlog.Fatalf(`generating gooq table content failed for table "%s": %+v`, spec.Logical, err)
 	}
@@ -93,9 +89,9 @@ func gooqPackageRef(packageName string) (ref, importPath string) {
 }
 
 func generateTableContents(
-	ctx context.Context, database *db.DB, spec tableSpec, dirPathTable string, columns []db.Column, tenantCfg tenantSettings,
+	ctx context.Context, database *db.DB, spec tableSpec, dirPathTable string, columns []db.Column,
 ) (string, string, string, error) {
-	data, err := newTableData(ctx, database, spec, dirPathTable, columns, tenantCfg)
+	data, err := newTableData(ctx, database, spec, dirPathTable, columns)
 	if err != nil {
 		return "", "", "", err
 	}
@@ -118,13 +114,9 @@ func generateTableContents(
 }
 
 func newTableData(
-	ctx context.Context, database *db.DB, spec tableSpec, dirPathTable string, columns []db.Column, tenantCfg tenantSettings,
+	ctx context.Context, database *db.DB, spec tableSpec, dirPathTable string, columns []db.Column,
 ) (TableData, error) {
 	gooqRef, gooqImport := gooqPackageRef(filepath.Base(dirPathTable))
-	tenantCol, err := tenantColumn(spec.Logical, columns, tenantCfg)
-	if err != nil {
-		return TableData{}, err
-	}
 	var (
 		fields     = make([]TableField, 0, len(columns))
 		imports    []string
@@ -146,7 +138,6 @@ func newTableData(
 			AutoIncrement: field.AutoIncrement,
 			Unique:        field.Unique,
 			SoftDelete:    isSoftDeleteColumn(field.Name),
-			Tenant:        tenantCol != nil && tenantCol.Name == field.Name,
 		})
 	}
 	if hasStdTime {

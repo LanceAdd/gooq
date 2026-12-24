@@ -37,12 +37,7 @@ type SelectBuilder struct {
 	limit         int // 0 表示不限制。
 	offset        int
 	distinct      bool
-	unscoped      bool // 绕过软删除自动条件。
-	untenant      bool // 关掉这一层渲染出去的整棵查询树的租户过滤。
-	tenantIDs     []any
-	hasTenantIDs  bool
-	ctxTenant     any
-	hasCtxTenant  bool
+	unscoped      bool   // 绕过软删除自动条件。
 	alias         string // 子查询别名（派生表或标量子查询的 AS alias）。
 	cacheOption   *CacheOption
 	pageCacheOpt  *CacheOption // count 与各页 data 同 key 同生命周期。
@@ -123,7 +118,6 @@ func (b *SelectBuilder) Clone() *SelectBuilder {
 			newB.setOps[i].query = sub.Clone()
 		}
 	}
-	newB.tenantIDs = slices.Clone(b.tenantIDs)
 	newB.ctes = slices.Clone(b.ctes)
 	for i := range newB.ctes {
 		if sub := b.ctes[i].query; sub != nil {

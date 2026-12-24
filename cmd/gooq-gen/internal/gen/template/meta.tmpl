@@ -17,6 +17,6 @@ var {{.GoName}}Meta = &{{.GooqRef}}TableMeta{
 {{end}}	},
 {{- end}}
 	Fields: []{{.GooqRef}}FieldMeta{
-{{range .Fields}}		{ColumnName: {{printf "%q" .Column}}, LocalType: {{.LocalType}}{{if .Primary}}, Primary: true{{end}}{{if .AutoIncrement}}, AutoIncrement: true{{end}}{{if .SoftDelete}}, SoftDelete: true{{end}}{{if .Tenant}}, Tenant: true{{end}}{{if .Unique}}, Unique: true{{end}}},
+{{range .Fields}}		{ColumnName: {{printf "%q" .Column}}, LocalType: {{.LocalType}}{{if .Primary}}, Primary: true{{end}}{{if .AutoIncrement}}, AutoIncrement: true{{end}}{{if .SoftDelete}}, SoftDelete: true{{end}}{{if .Unique}}, Unique: true{{end}}},
 {{end}}	},
 }

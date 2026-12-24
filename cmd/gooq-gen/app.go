@@ -66,10 +66,6 @@ func (c appCmd) Index(ctx context.Context, in genInput) (out *genOutput, err err
 			}
 		}
 	}
-	tenant, err := readTenantConfig(ctx)
-	if err != nil {
-		mlog.Fatalf("%+v", err)
-	}
 	check, err := readTablesCheckConfig(ctx)
 	if err != nil {
 		mlog.Fatalf("%+v", err)
@@ -78,7 +74,6 @@ func (c appCmd) Index(ctx context.Context, in genInput) (out *genOutput, err err
 		Link:        in.Link,
 		Path:        in.Path,
 		TablesFile:  gen.TablesFilePath(),
-		Tenant:      tenant,
 		TablesCheck: check,
 	})
 	return
@@ -93,17 +88,6 @@ func readTablesCheckConfig(ctx context.Context) (gen.TablesCheckConfig, error) {
 		return gen.TablesCheckConfig{}, err
 	}
 	return gen.ParseTablesCheckConfig(value.Val())
-}
-
-func readTenantConfig(ctx context.Context) (gen.TenantConfig, error) {
-	if !g.Cfg().Available(ctx) {
-		return gen.TenantConfig{}, nil
-	}
-	value, err := g.Cfg().Get(ctx, gen.ConfigKeyTenant)
-	if err != nil || value == nil || value.IsNil() {
-		return gen.TenantConfig{}, err
-	}
-	return gen.ParseTenantConfig(value.Val())
 }
 
 type tablesInput struct {

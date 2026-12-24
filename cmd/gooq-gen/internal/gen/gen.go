@@ -16,7 +16,6 @@ import (
 const (
 	ConfigKeyGenLink     = "gooq.gen.link"
 	ConfigKeyGenPath     = "gooq.gen.path"
-	ConfigKeyTenant      = "gooq.gen.tenant"
 	ConfigKeyTablesCheck = "gooq.tables.check"
 )
 
@@ -25,8 +24,6 @@ type Input struct {
 	Path string
 	// TablesFile 是 hack/gooq.tables.yaml。空表示没有分组文件，每张表生成一个普通对象。
 	TablesFile string
-	// Tenant 由 CLI 从 gooq.gen.tenant 读出。零值不识别租户列。
-	Tenant TenantConfig
 	// TablesCheck 由 CLI 从 gooq.tables.check 读出。
 	TablesCheck TablesCheckConfig
 }
@@ -51,12 +48,6 @@ gooq:
     # Database link, same format as the ORM configuration of GoFrame.
     # link: "mysql:root:pass@tcp(127.0.0.1:3306)/db"
     path: internal
-    # Tenant columns are recognized only when tenant.column is set.
-    # tenant:
-    #   column: tenant_id
-    #   tables:
-    #     shop_order: org_id
-    #     dict: ""
   # Dynamic shard tables that are not listed in hack/gooq.tables.yaml are
   # ignored by generation and "gooq-gen tables check|diff" when they match.
   # tables:
@@ -169,7 +160,7 @@ func Generate(ctx context.Context, in Input) {
 		mlog.Fatalf("sharding tables validation failed: %+v", err)
 	}
 	printTemplateSources(specs)
-	generateTable(ctx, database, specs, gfile.Join(in.Path, dirPathTable), in.Tenant)
+	generateTable(ctx, database, specs, gfile.Join(in.Path, dirPathTable))
 	generateModel(ctx, database, specs, gfile.Join(in.Path, dirPathModel))
 
 	mlog.Print("done!")

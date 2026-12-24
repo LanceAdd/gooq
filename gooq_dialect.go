@@ -42,18 +42,6 @@ type TableLikeRenderer interface {
 	RenderCreateTableLike(rc *RenderContext, template, target string) (string, error)
 }
 
-// FoldIdent 由把大小写不同的标识符当成同一列的方言实现。
-// 没实现时按精确字符串比较。
-type FoldIdent interface {
-	FoldIdent() bool
-}
-
-// UpsertConflictTarget 由 upsert 使用显式冲突目标（ON CONFLICT 或 MERGE）的方言实现。
-// 不读冲突目标的方言不实现，或返回 false。
-type UpsertConflictTarget interface {
-	UpsertConflictTarget() bool
-}
-
 // ReleaseSavepoint 由声明是否支持 RELEASE SAVEPOINT 的方言实现。
 // 没实现时按支持处理；返回 false 时嵌套事务提交保留保存点，由外层事务释放。
 type ReleaseSavepoint interface {

@@ -11,7 +11,7 @@ import (
 
 type rawSelectQuery struct{}
 
-func (rawSelectQuery) BuildQuery(gooq.QueryScope) (gooq.QueryRef, error) {
+func (rawSelectQuery) BuildQuery() (gooq.QueryRef, error) {
 	return gooq.QueryRef{Statement: &gooq.SelectStatement{
 		Fields: []gooq.Expression{gooq.Raw("1")},
 		From:   gooq.TableRef{Name: "t"},

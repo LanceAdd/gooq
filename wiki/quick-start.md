@@ -18,7 +18,7 @@ gooq-gen init                                       # optional: scaffold hack/go
 gooq-gen -l "mysql:root:pass@tcp(127.0.0.1:3306)/db" -p internal
 ```
 
-Generates typed gooq table objects (`table/`) and `model/` for all tables in one shot, or for the groups listed in `hack/gooq.tables.yaml` when that file exists. Each logical table produces `table/user.table.gen.go` (type and helpers), `table/user.meta.gen.go` (`TableMeta`), `model/user.model.gen.go` (`UserModel`), and `model/user.record.gen.go` (`UserRecord`). A sharded table also gets `table/user.sharding.gen.go`; `table/gooq_sharding.gen.go` is written when any sharded group exists. `gooq-gen` can also read `hack/gooq.yaml` under the `gooq.gen` node instead of CLI options. See [gooq-gen](gooq-gen.md) for configuration, sharding groups, and tenant settings.
+Generates typed gooq table objects (`table/`) and `model/` for all tables in one shot, or for the groups listed in `hack/gooq.tables.yaml` when that file exists. Each logical table produces `table/user.table.gen.go` (type and helpers), `table/user.meta.gen.go` (`TableMeta`), `model/user.model.gen.go` (`UserModel`), and `model/user.record.gen.go` (`UserRecord`). A sharded table also gets `table/user.sharding.gen.go`; `table/gooq_sharding.gen.go` is written when any sharded group exists. `gooq-gen` can also read `hack/gooq.yaml` under the `gooq.gen` node instead of CLI options. See [gooq-gen](gooq-gen.md) for configuration and sharding groups.
 
 ## 2. Hand-write a table object
 

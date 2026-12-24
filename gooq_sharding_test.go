@@ -39,7 +39,7 @@ func shardedTestTable(rule gooq.ShardingRule) *gooq.TableBase {
 func TestResolveTableRefUnregistered(t *testing.T) {
 	table := gooq.NewTableBase(&gooq.TableMeta{TableName: "user"})
 	resolve := gooq.NewResolveContext(nil, false, nil)
-	ref, err := resolve.TableRef(table, gooq.QueryScope{})
+	ref, err := resolve.TableRef(table)
 	if err != nil || ref.Name != "user" {
 		t.Fatalf("got %q err %v", ref.Name, err)
 	}
@@ -50,12 +50,12 @@ func TestResolveTableRef(t *testing.T) {
 	table := shardedTestTable(rule)
 	table.Meta().ShardNames = []string{"user_03", "user_04"}
 	resolve := gooq.NewResolveContext(table, false, nil)
-	if _, err := resolve.TableRef(table, gooq.QueryScope{}); err == nil || !strings.Contains(err.Error(), "ShardBy is required") {
+	if _, err := resolve.TableRef(table); err == nil || !strings.Contains(err.Error(), "ShardBy is required") {
 		t.Fatalf("missing value err %v", err)
 	}
 
 	resolve = gooq.NewResolveContext(table, true, int64(19))
-	ref, err := resolve.TableRef(table, gooq.QueryScope{})
+	ref, err := resolve.TableRef(table)
 	if err != nil || ref.Name != "user_03" {
 		t.Fatalf("resolve got %q err %v", ref.Name, err)
 	}
@@ -70,14 +70,14 @@ func TestResolveTableRef(t *testing.T) {
 	brokenRule := &testShardingRule{err: boom}
 	broken := shardedTestTable(brokenRule)
 	resolve = gooq.NewResolveContext(broken, true, int64(1))
-	if _, err := resolve.TableRef(broken, gooq.QueryScope{}); err != boom {
+	if _, err := resolve.TableRef(broken); err != boom {
 		t.Fatalf("rule error %v", err)
 	}
 
 	emptyRule := &testShardingRule{}
 	empty := shardedTestTable(emptyRule)
 	resolve = gooq.NewResolveContext(empty, true, int64(1))
-	if _, err := resolve.TableRef(empty, gooq.QueryScope{}); err == nil || !strings.Contains(err.Error(), "empty name") {
+	if _, err := resolve.TableRef(empty); err == nil || !strings.Contains(err.Error(), "empty name") {
 		t.Fatalf("empty name err %v", err)
 	}
 }
@@ -87,7 +87,7 @@ func TestResolveTableRefOncePerObject(t *testing.T) {
 	table := shardedTestTable(countingShardingRule{calls: &calls})
 	resolve := gooq.NewResolveContext(table, true, int64(19))
 	for range 3 {
-		ref, err := resolve.TableRef(table, gooq.QueryScope{})
+		ref, err := resolve.TableRef(table)
 		if err != nil || ref.Name != "user_03" {
 			t.Fatalf("got %q err %v", ref.Name, err)
 		}
@@ -99,7 +99,7 @@ func TestResolveTableRefOncePerObject(t *testing.T) {
 	missing := shardedTestTable(countingShardingRule{calls: &calls})
 	missingResolve := gooq.NewResolveContext(missing, false, nil)
 	for range 2 {
-		if _, err := missingResolve.TableRef(missing, gooq.QueryScope{}); err == nil || !strings.Contains(err.Error(), "ShardBy is required") {
+		if _, err := missingResolve.TableRef(missing); err == nil || !strings.Contains(err.Error(), "ShardBy is required") {
 			t.Fatalf("missing value err %v", err)
 		}
 	}
@@ -114,10 +114,10 @@ func TestShardingRuleSharedAcrossTables(t *testing.T) {
 	order := gooq.NewTableBase(&gooq.TableMeta{TableName: "order", Sharding: rule, ShardNames: []string{"order_00", "order_01"}})
 	userResolve := gooq.NewResolveContext(user, true, int64(1))
 	orderResolve := gooq.NewResolveContext(order, true, int64(1))
-	if ref, err := userResolve.TableRef(user, gooq.QueryScope{}); err != nil || ref.Name != "user_01" {
+	if ref, err := userResolve.TableRef(user); err != nil || ref.Name != "user_01" {
 		t.Fatalf("user got %q err %v", ref.Name, err)
 	}
-	if ref, err := orderResolve.TableRef(order, gooq.QueryScope{}); err != nil || ref.Name != "order_01" {
+	if ref, err := orderResolve.TableRef(order); err != nil || ref.Name != "order_01" {
 		t.Fatalf("order got %q err %v", ref.Name, err)
 	}
 }
@@ -133,7 +133,7 @@ func TestResolveTableRefNilShardIsSet(t *testing.T) {
 	table := shardedTestTable(rule)
 	table.SetShard(nil)
 	resolve := gooq.NewResolveContext(nil, false, nil)
-	ref, err := resolve.TableRef(table, gooq.QueryScope{})
+	ref, err := resolve.TableRef(table)
 	if err != nil || ref.Name != "user_nil" {
 		t.Fatalf("got %q err %v", ref.Name, err)
 	}
@@ -146,7 +146,7 @@ func TestResolveTableRefIgnoresQueryShardForOtherTable(t *testing.T) {
 	main := shardedTestTable(&testShardingRule{name: "user_03"})
 	other := shardedTestTable(&testShardingRule{name: "role_03"})
 	resolve := gooq.NewResolveContext(main, true, int64(19))
-	if _, err := resolve.TableRef(other, gooq.QueryScope{}); err == nil || !strings.Contains(err.Error(), "call ShardBy or Physical") {
+	if _, err := resolve.TableRef(other); err == nil || !strings.Contains(err.Error(), "call ShardBy or Physical") {
 		t.Fatalf("err %v", err)
 	}
 }

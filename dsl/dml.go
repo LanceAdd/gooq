@@ -42,11 +42,6 @@ type DMLBuilder struct {
 	selectBuilder   *SelectBuilder  // INSERT ... SELECT 数据源。
 	conditions      []gooq.Expression
 	unscoped        bool
-	untenant        bool // 关掉这一层渲染出去的整棵查询树的租户过滤。
-	tenantIDs       []any
-	hasTenantIDs    bool
-	ctxTenant       any
-	hasCtxTenant    bool
 	upsert          *upsertClause
 	joins           []*joinClause     // UPDATE 多表 JOIN 子句。
 	returning       []gooq.Expression // RETURNING/OUTPUT 返回列。
@@ -173,7 +168,6 @@ func (b *DMLBuilder) Keys(fields ...gooq.ColumnNamer) *DMLBuilder {
 
 func (b *DMLBuilder) Clone() *DMLBuilder {
 	newB := *b
-	newB.tenantIDs = slices.Clone(b.tenantIDs)
 	newB.conditions = slices.Clone(b.conditions)
 	newB.joins = cloneJoins(b.joins)
 	newB.returning = slices.Clone(b.returning)

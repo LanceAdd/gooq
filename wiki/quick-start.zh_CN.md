@@ -18,7 +18,7 @@ gooq-gen init                                       # 可选：初始化 hack/go
 gooq-gen -l "mysql:root:pass@tcp(127.0.0.1:3306)/db" -p internal
 ```
 
-一次生成所有表的 gooq 类型化表对象（`table/`）和 `model/`；存在 `hack/gooq.tables.yaml` 时，只生成其中列出的分组。每张逻辑表生成 `table/user.table.gen.go`（类型和辅助方法）、`table/user.meta.gen.go`（`TableMeta`）、`model/user.model.gen.go`（`UserModel`）和 `model/user.record.gen.go`（`UserRecord`）。分片表还会生成 `table/user.sharding.gen.go`；存在分片组时生成 `table/gooq_sharding.gen.go`。`gooq-gen` 也可不传命令行参数，改为从 `hack/gooq.yaml` 的 `gooq.gen` 节点读取配置。详细配置、分片分组和租户设置见 [gooq-gen](gooq-gen.zh_CN.md) 章节。
+一次生成所有表的 gooq 类型化表对象（`table/`）和 `model/`；存在 `hack/gooq.tables.yaml` 时，只生成其中列出的分组。每张逻辑表生成 `table/user.table.gen.go`（类型和辅助方法）、`table/user.meta.gen.go`（`TableMeta`）、`model/user.model.gen.go`（`UserModel`）和 `model/user.record.gen.go`（`UserRecord`）。分片表还会生成 `table/user.sharding.gen.go`；存在分片组时生成 `table/gooq_sharding.gen.go`。`gooq-gen` 也可不传命令行参数，改为从 `hack/gooq.yaml` 的 `gooq.gen` 节点读取配置。详细配置和分片分组见 [gooq-gen](gooq-gen.zh_CN.md) 章节。
 
 ## 2. 手写表对象
 

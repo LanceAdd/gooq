@@ -248,7 +248,4 @@ func (Spec) RenderCreateTableLike(rc *gooq.RenderContext, template, target strin
 		" (LIKE " + rc.Quote(template) + " INCLUDING ALL)", nil
 }
 
-// UpsertConflictTarget 为 true：ON CONFLICT 使用调用方给出的冲突列。
-func (Spec) UpsertConflictTarget() bool { return true }
-
 func (Spec) QuoteLiteral(s string) string { return sqlgen.QuoteLiteralStandard(s) }
