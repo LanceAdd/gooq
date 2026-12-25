@@ -50,7 +50,7 @@ gooq:
 | 命令 | 说明 |
 | --- | --- |
 | `gooq-gen` | 在输出目录生成 `table/` 和 `model/`。 |
-| `gooq-gen init` | 生成 `hack/gooq.yaml` 和 `hack/template/{table,meta,sharding,register,model,record}.tmpl`；已存在的文件不覆盖。 |
+| `gooq-gen init` | 生成 `hack/gooq.yaml` 和 `hack/template/{table,meta,sharding,sharding_custom,model,record}.tmpl`；已存在的文件不覆盖。 |
 | `gooq-gen tables init` | 生成 `hack/gooq.tables.yaml`，把库里的全部表写进 `single`，`groups: []`；需要已有 `hack` 目录（`gooq-gen init` 会创建），文件已存在时拒绝覆盖。 |
 | `gooq-gen tables check` | 检查 `hack/gooq.tables.yaml` 与数据库是否一致。一致时静默退出 0；否则打印报告并退出非 0。 |
 | `gooq-gen tables diff` | 报告库里新增的表和文件里已不用的表。有差异时退出非 0。 |
@@ -86,7 +86,7 @@ groups:
 - 组里第一张表提供列结构；组内每张表都必须与它一致：列名、顺序、类型、可空、主键、自增、唯一。
 - 每张物理表名必须包含所属组名，比较区分大小写。
 - `groups[].name` 不能与 `single` 里的表同名。
-- 库里或文件里删除的表，旧生成文件不会自动删除。没有分片组时 `table/gooq_sharding.gen.go` 会自动删除。
+- 库里或文件里删除的表，旧生成文件不会自动删除。`table/<逻辑表>.sharding.custom.go` 只在不存在时生成，已有文件不覆盖。
 
 `gooq.tables.check.ignore` 接受通配符（`path.Match`，区分大小写）。库里的表如果不在文件中且匹配某个模式，生成、`tables check` 和 `tables diff` 都会跳过它；文件里列出的表即使匹配模式，也必须真实存在。
 
@@ -132,27 +132,27 @@ var UserMeta = &gooq.TableMeta{
 }
 ```
 
-分片组还会生成 `table/user.sharding.gen.go`：
+分片组还会生成 `table/user.sharding.gen.go`（`Physical`、`ShardBy`），以及只在不存在时生成的 `table/user.sharding.custom.go`：
 
 ```go
-func RegisterUserSharding(rule gooq.ShardingRule) { /* ... */ }
+type userShardingRule struct{}
 
-func (t *UserTable) Physical(name string) *UserTable { /* ... */ }
-func (t *UserTable) ShardBy(value any) *UserTable    { /* ... */ }
+func (userShardingRule) TableName(meta gooq.ShardingTableMeta, value any) (string, error) {
+    return "", fmt.Errorf("gooq: %s sharding rule is not implemented", meta.LogicalName)
+}
 ```
 
-`UserMeta.ShardNames` 记录生成时存在的物理分表。`table/gooq_sharding.gen.go` 定义 `RegisterSharding(rule)`，一次给所有分片逻辑表设置同一个规则。
+`UserMeta` 初始化时直接挂上 `Sharding: userShardingRule{}`，`UserMeta.ShardNames` 记录生成时存在的物理分表。开发者在 `user.sharding.custom.go` 里实现具体的分表逻辑；实现前需要 `ShardBy` 的查询在构建期报错。
 
 `model/user.model.gen.go` 定义 `UserModel`，是带 `json`、`orm` 标签的普通结构体，给 `db.Result.Structs` 和 JSON 用。`model/user.record.gen.go` 定义 `UserRecord`，字段是 `gooq.Property[T]`。`NewUserRecord().SetName("john")` 标记要写入的列，交给 `dsl.Insert(...).ValuesOf`；可空列另外生成 `SetXxxNull`。
 
 ## 模板
 
-运行 `gooq-gen init` 生成 `hack/template/table.tmpl`、`meta.tmpl`、`sharding.tmpl`、`register.tmpl`、`model.tmpl`、`record.tmpl`。`table.tmpl` 生成 `<逻辑表>.table.gen.go`，`meta.tmpl` 生成 `<逻辑表>.meta.gen.go`，`sharding.tmpl` 给分片表生成 `<逻辑表>.sharding.gen.go`，`register.tmpl` 生成包级 `gooq_sharding.gen.go`。生成时优先使用这些文件，缺失时回退内置模板；每次运行打印用到的模板来源（`builtin` 或本地文件路径）。修改后重新运行即可生效；删除其中一个即回退。`init` 不覆盖已有文件。
+运行 `gooq-gen init` 生成 `hack/template/table.tmpl`、`meta.tmpl`、`sharding.tmpl`、`sharding_custom.tmpl`、`model.tmpl`、`record.tmpl`。`table.tmpl` 生成 `<逻辑表>.table.gen.go`，`meta.tmpl` 生成 `<逻辑表>.meta.gen.go`，`sharding.tmpl` 给分片表生成 `<逻辑表>.sharding.gen.go`，`sharding_custom.tmpl` 在 `<逻辑表>.sharding.custom.go` 缺失时生成一次骨架。生成时优先使用这些文件，缺失时回退内置模板；每次运行打印用到的模板来源（`builtin` 或本地文件路径）。修改后重新运行即可生效；删除其中一个即回退。`init` 不覆盖已有文件。
 
 模板是渲染结构化数据的 Go 模板：
 
-- `table.tmpl`、`meta.tmpl`、`sharding.tmpl`：`Package`、`GooqRef`（`gooq.`，输出包本身是 `gooq` 时为空）、`GooqImport`、`Imports`（字段类型需要的 import 路径）、`TableName`、`GoName`、`Schema`、`Sharding`、`Shards`、`Fields`（`Column`、`GoName`、`GoType`、`LocalType`、`Primary`、`AutoIncrement`、`Unique`、`SoftDelete`）。
-- `register.tmpl`：`Package`、`GooqRef`、`GooqImport`、`Tables`（`Logical`、`GoName`，按 `GoName` 排序）。
+- `table.tmpl`、`meta.tmpl`、`sharding.tmpl`、`sharding_custom.tmpl`：`Package`、`GooqRef`（`gooq.`，输出包本身是 `gooq` 时为空）、`GooqImport`、`Imports`（字段类型需要的 import 路径）、`TableName`、`GoName`、`ShardingRuleName`（如 `userShardingRule`）、`Schema`、`Sharding`、`Shards`、`Fields`（`Column`、`GoName`、`GoType`、`LocalType`、`Primary`、`AutoIncrement`、`Unique`、`SoftDelete`）。
 - `model.tmpl`、`record.tmpl`：`Package`、`GooqImport`、`Imports`、`TableName`、`ModelType`、`RecordType`、`Fields`（`Column`、`GoName`、`GoType`、`FieldType`、`JSONName`、`Tag`、`Nullable`）。
 
 setter、`Assignments`、`ToModel`、`New<Record>From` 都由 `record.tmpl` 渲染，方法体可定制。字段名冲突和非法标识符校验仍在 `gooq-gen` 里，渲染前失败。

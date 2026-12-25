@@ -50,7 +50,7 @@ gooq:
 | Command | Description |
 | --- | --- |
 | `gooq-gen` | Generate `table/` and `model/` into the output directory. |
-| `gooq-gen init` | Create `hack/gooq.yaml` and `hack/template/{table,meta,sharding,register,model,record}.tmpl`. Existing files are never overwritten. |
+| `gooq-gen init` | Create `hack/gooq.yaml` and `hack/template/{table,meta,sharding,sharding_custom,model,record}.tmpl`. Existing files are never overwritten. |
 | `gooq-gen tables init` | Create `hack/gooq.tables.yaml` with every database table under `single` and `groups: []`. Requires a `hack` directory (`gooq-gen init` creates it) and refuses to overwrite an existing file. |
 | `gooq-gen tables check` | Check that `hack/gooq.tables.yaml` matches the database. Silent and exits 0 when it matches; prints the report and exits non-zero otherwise. |
 | `gooq-gen tables diff` | Report tables added in the database or no longer listed in the file. Exits non-zero when there is a difference. |
@@ -86,7 +86,7 @@ groups:
 - The first table in a group supplies the column definitions. Every table in the group must match it: column name, order, type, nullability, primary key, auto-increment, and uniqueness.
 - Every physical table name must contain its group name; the check is case-sensitive.
 - `groups[].name` and a `single` table cannot share a name.
-- Files for tables removed from the database or the file are not deleted. `table/gooq_sharding.gen.go` is removed automatically when no sharded groups remain.
+- Files for tables removed from the database or the file are not deleted. `table/<logical>.sharding.custom.go` is created only when missing; an existing file is left untouched.
 
 `gooq.tables.check.ignore` accepts glob patterns (`path.Match`, case-sensitive). A database table that is not listed in the file and matches a pattern is skipped by generation, `tables check`, and `tables diff`. A table that is listed in the file must still exist, even if it matches a pattern.
 
@@ -132,27 +132,27 @@ var UserMeta = &gooq.TableMeta{
 }
 ```
 
-A sharded group also writes `table/user.sharding.gen.go`:
+A sharded group also writes `table/user.sharding.gen.go` (`Physical`, `ShardBy`) and, only when missing, `table/user.sharding.custom.go`:
 
 ```go
-func RegisterUserSharding(rule gooq.ShardingRule) { /* ... */ }
+type userShardingRule struct{}
 
-func (t *UserTable) Physical(name string) *UserTable { /* ... */ }
-func (t *UserTable) ShardBy(value any) *UserTable    { /* ... */ }
+func (userShardingRule) TableName(meta gooq.ShardingTableMeta, value any) (string, error) {
+    return "", fmt.Errorf("gooq: %s sharding rule is not implemented", meta.LogicalName)
+}
 ```
 
-`UserMeta.ShardNames` records the physical tables that existed at generation time. `table/gooq_sharding.gen.go` defines `RegisterSharding(rule)`, which applies one rule to every sharded logical table.
+`UserMeta` assigns `Sharding: userShardingRule{}` at initialization, and `UserMeta.ShardNames` records the physical tables that existed at generation time. Implement the actual sharding logic in `user.sharding.custom.go`; until you do, queries that need `ShardBy` fail at build time.
 
 `model/user.model.gen.go` defines `UserModel`, a plain struct tagged with `json` and `orm` for `db.Result.Structs` and JSON. `model/user.record.gen.go` defines `UserRecord`, whose fields are `gooq.Property[T]`. `NewUserRecord().SetName("john")` marks columns for `dsl.Insert(...).ValuesOf`; nullable columns also get `SetXxxNull`.
 
 ## Templates
 
-Run `gooq-gen init` to create `hack/template/table.tmpl`, `meta.tmpl`, `sharding.tmpl`, `register.tmpl`, `model.tmpl`, and `record.tmpl`. `table.tmpl` renders `<logical>.table.gen.go`, `meta.tmpl` renders `<logical>.meta.gen.go`, `sharding.tmpl` renders `<logical>.sharding.gen.go` for sharded tables, and `register.tmpl` renders the package-level `gooq_sharding.gen.go`. Generation prefers these files and falls back to the embedded template; each run prints every used template's source (`builtin` or the local file path). Edit and re-run to apply; delete one to fall back. `init` never overwrites existing files.
+Run `gooq-gen init` to create `hack/template/table.tmpl`, `meta.tmpl`, `sharding.tmpl`, `sharding_custom.tmpl`, `model.tmpl`, and `record.tmpl`. `table.tmpl` renders `<logical>.table.gen.go`, `meta.tmpl` renders `<logical>.meta.gen.go`, `sharding.tmpl` renders `<logical>.sharding.gen.go` for sharded tables, and `sharding_custom.tmpl` renders `<logical>.sharding.custom.go` once when that file is missing. Generation prefers these files and falls back to the embedded template; each run prints every used template's source (`builtin` or the local file path). Edit and re-run to apply; delete one to fall back. `init` never overwrites existing files.
 
 Templates are Go templates rendering structured data:
 
-- `table.tmpl`, `meta.tmpl`, `sharding.tmpl`: `Package`, `GooqRef` (`gooq.`, empty when the output package is `gooq`), `GooqImport`, `Imports` (import paths required by the field types), `TableName`, `GoName`, `Schema`, `Sharding`, `Shards`, and `Fields` (`Column`, `GoName`, `GoType`, `LocalType`, `Primary`, `AutoIncrement`, `Unique`, `SoftDelete`).
-- `register.tmpl`: `Package`, `GooqRef`, `GooqImport`, and `Tables` (`Logical`, `GoName`), sorted by `GoName`.
+- `table.tmpl`, `meta.tmpl`, `sharding.tmpl`, `sharding_custom.tmpl`: `Package`, `GooqRef` (`gooq.`, empty when the output package is `gooq`), `GooqImport`, `Imports` (import paths required by the field types), `TableName`, `GoName`, `ShardingRuleName` (for example `userShardingRule`), `Schema`, `Sharding`, `Shards`, and `Fields` (`Column`, `GoName`, `GoType`, `LocalType`, `Primary`, `AutoIncrement`, `Unique`, `SoftDelete`).
 - `model.tmpl`, `record.tmpl`: `Package`, `GooqImport`, `Imports`, `TableName`, `ModelType`, `RecordType`, and `Fields` (`Column`, `GoName`, `GoType`, `FieldType`, `JSONName`, `Tag`, `Nullable`).
 
 Setters, `Assignments`, `ToModel`, and `New<Record>From` are rendered from `record.tmpl`, so method bodies are customizable. Name-conflict checks and invalid identifiers stay in `gooq-gen` and fail before rendering.

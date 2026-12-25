@@ -19,39 +19,35 @@ groups:
       - "order_01"
 ```
 
-组里的第一张表提供生成用的 schema，组内所有表都必须和它一致。`name` 是逻辑表名，所以这个示例会生成 `table/order.table.gen.go`、`table/order.meta.gen.go`、`table/order.sharding.gen.go` 和 `table/gooq_sharding.gen.go`。`gooq-gen tables init` 只填 `single`，`groups` 保持 `[]`，分组由调用方自己编辑。
+组里的第一张表提供生成用的 schema，组内所有表都必须和它一致。`name` 是逻辑表名，所以这个示例会生成 `table/order.table.gen.go`、`table/order.meta.gen.go`、`table/order.sharding.gen.go` 和 `table/order.sharding.custom.go`。`gooq-gen tables init` 只填 `single`，`groups` 保持 `[]`，分组由调用方自己编辑。
 
 ## 规则与 ShardBy
 
-一组生成一个逻辑表、`RegisterXxxSharding`，以及包级的 `RegisterSharding`。同一种分片方式调用一次 `RegisterSharding`，它把这个规则赋给所有分片逻辑表。某张表算法不同时，再用 `RegisterXxxSharding` 盖掉。nil 会 panic，再次注册覆盖。规则挂在 `TableMeta.Sharding` 上。
+每个分片组在 `table/<逻辑表>.sharding.custom.go` 里实现规则；文件只在不存在时生成，已有文件不会被覆盖。生成的 `XxxMeta` 初始化时直接挂上 `xxxShardingRule{}`，不需要运行期注册。骨架里的 `TableName` 返回 `not implemented` 错误，实现之前带 `ShardBy` 的查询会在构建期失败；`Physical` 不受影响。多张分片表要共用算法时，在各自的 `TableName` 里调用同一个共享实现。
 
 ```go
-// 生成物 table/user.sharding.gen.go —— 仅分片表
-func RegisterUserSharding(rule gooq.ShardingRule) {
-    if rule == nil {
-        panic("gooq: sharding rule is required")
-    }
-    UserMeta.Sharding = rule
-}
+// 首次生成时写入 table/user.sharding.custom.go，之后由开发者维护
+package table
 
-// 应用侧包（被空白导入，保证 init 先跑）
-type userRule struct {
-    shards int64
-}
+import (
+    "fmt"
 
-func (r userRule) TableName(table gooq.ShardingTableMeta, value any) (string, error) {
-    uid, ok := value.(int64)
+    "github.com/lanceadd/gooq"
+)
+
+type userShardingRule struct{}
+
+func (userShardingRule) TableName(meta gooq.ShardingTableMeta, value any) (string, error) {
+    id, ok := value.(int64)
     if !ok {
         return "", fmt.Errorf("user shard key must be int64, got %T", value)
     }
-    n := uid % r.shards
-    if n < 0 {
-        n += r.shards
+    shard := id % 16
+    if shard < 0 {
+        shard += 16
     }
-    return fmt.Sprintf("%s_%02d", table.LogicalName, n), nil
+    return fmt.Sprintf("%s_%02d", meta.LogicalName, shard), nil
 }
-
-func init() { table.RegisterSharding(userRule{shards: 16}) }
 
 // ShardBy 只作用于主表（From / Insert / Update / Delete）
 err := dsl.Select(table.User.Id, table.User.Name).From(table.User).

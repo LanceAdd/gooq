@@ -27,7 +27,7 @@
 
 **内置策略**
 - 软删除：来自 `TableMeta` 的自动条件、JOIN 感知、删除自动改写。
-- 分片：注入 `ShardingRule`、表级或查询级 `ShardBy`、`Physical()`、作用域隔离、缺分片值报错、`CreateTableLike` 动态建分片。
+- 分片：`ShardingRule`、表级或查询级 `ShardBy`、`Physical()`、作用域隔离、缺分片值报错、`CreateTableLike` 动态建分片。
 - 缓存：单查询缓存和分页计数缓存、可插拔适配器与编码、按配置组区分 key。
 - 校验：构建期错误、方言能力检查、不支持的功能在执行前失败。
 

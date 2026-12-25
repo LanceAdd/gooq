@@ -19,39 +19,35 @@ groups:
       - "order_01"
 ```
 
-The first table in a group supplies the schema used for generation; every table in the group must match it. `name` is the logical table name, so the example generates `table/order.table.gen.go`, `table/order.meta.gen.go`, `table/order.sharding.gen.go`, and `table/gooq_sharding.gen.go`. `gooq-gen tables init` only fills `single` and leaves `groups: []` for you to edit.
+The first table in a group supplies the schema used for generation; every table in the group must match it. `name` is the logical table name, so the example generates `table/order.table.gen.go`, `table/order.meta.gen.go`, `table/order.sharding.gen.go`, and `table/order.sharding.custom.go`. `gooq-gen tables init` only fills `single` and leaves `groups: []` for you to edit.
 
 ## Rules and ShardBy
 
-A group generates one logical table, `RegisterXxxSharding`, and a package-level `RegisterSharding`. One call to `RegisterSharding` assigns that rule to every sharded logical table. Use `RegisterXxxSharding` to replace the rule on a table that shards differently. A nil rule panics. Registering again overwrites. The rule is stored on `TableMeta.Sharding`.
+A shard group implements its rule in `table/<logical>.sharding.custom.go`. The file is created only when missing and is never overwritten. The generated `XxxMeta` assigns `xxxShardingRule{}` at initialization, so there is no runtime registration. The generated stub returns a `not implemented` error, so queries that need `ShardBy` fail at build time until you implement it; `Physical` is unaffected. When several sharded tables share an algorithm, call the same shared implementation from each `TableName` method.
 
 ```go
-// generated table/user.sharding.gen.go — sharded tables only
-func RegisterUserSharding(rule gooq.ShardingRule) {
-    if rule == nil {
-        panic("gooq: sharding rule is required")
-    }
-    UserMeta.Sharding = rule
-}
+// written on first generation as table/user.sharding.custom.go, then maintained by you
+package table
 
-// application package (blank-imported so its init runs first)
-type userRule struct {
-    shards int64
-}
+import (
+    "fmt"
 
-func (r userRule) TableName(table gooq.ShardingTableMeta, value any) (string, error) {
-    uid, ok := value.(int64)
+    "github.com/lanceadd/gooq"
+)
+
+type userShardingRule struct{}
+
+func (userShardingRule) TableName(meta gooq.ShardingTableMeta, value any) (string, error) {
+    id, ok := value.(int64)
     if !ok {
         return "", fmt.Errorf("user shard key must be int64, got %T", value)
     }
-    n := uid % r.shards
-    if n < 0 {
-        n += r.shards
+    shard := id % 16
+    if shard < 0 {
+        shard += 16
     }
-    return fmt.Sprintf("%s_%02d", table.LogicalName, n), nil
+    return fmt.Sprintf("%s_%02d", meta.LogicalName, shard), nil
 }
-
-func init() { table.RegisterSharding(userRule{shards: 16}) }
 
 // ShardBy applies only to the main table (From / Insert / Update / Delete).
 err := dsl.Select(table.User.Id, table.User.Name).From(table.User).

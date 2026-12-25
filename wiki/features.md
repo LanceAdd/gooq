@@ -27,7 +27,7 @@
 
 **Built-in policies**
 - Soft delete: predicates from `TableMeta`, join-aware placement, and automatic delete rewrite.
-- Sharding: injected `ShardingRule`, table-level or query-level `ShardBy`, `Physical()`, scope isolation, failure on a missing shard value, and dynamic shard creation with `CreateTableLike`.
+- Sharding: a `ShardingRule`, table-level or query-level `ShardBy`, `Physical()`, scope isolation, failure on a missing shard value, and dynamic shard creation with `CreateTableLike`.
 - Caching: single-query and counted-page caches, pluggable adapters and codec, and group-aware keys.
 - Validation: construction-time errors, dialect capability checks, and unsupported features fail before execution.
 
