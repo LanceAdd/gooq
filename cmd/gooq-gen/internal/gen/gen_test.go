@@ -104,6 +104,7 @@ func TestGen_Sqlite(t *testing.T) {
 		t.Assert(gfile.Exists(metaFile), true)
 		t.Assert(gfile.Exists(filepath.Join(genPath, "table", "user.go")), false)
 		t.Assert(gfile.Exists(filepath.Join(genPath, "table", "user.sharding.gen.go")), false)
+		t.Assert(gfile.Exists(filepath.Join(genPath, "table", "user.sharding.custom.go")), false)
 		tableContent := gfile.GetContents(tableFile)
 		metaContent := gfile.GetContents(metaFile)
 
@@ -134,6 +135,7 @@ func TestGen_Sqlite(t *testing.T) {
 		t.Assert(gstr.Contains(metaContent, `SoftDelete: true`), true)
 		t.Assert(gstr.Contains(metaContent, `"deleted_at"`), true)
 		t.Assert(gstr.Contains(metaContent, "ShardNames"), false)
+		t.Assert(gstr.Contains(metaContent, "Sharding:"), false)
 
 		// 普通模型带 json/orm 标签。写入记录单独成文件，可空列提供 SetXxxNull。
 		modelFile := filepath.Join(genPath, "model", "user.model.gen.go")
@@ -217,32 +219,48 @@ func TestGen_Sharding_Sqlite(t *testing.T) {
 		tableFile := filepath.Join(genPath, "table", "user.table.gen.go")
 		metaFile := filepath.Join(genPath, "table", "user.meta.gen.go")
 		shardingFile := filepath.Join(genPath, "table", "user.sharding.gen.go")
+		customFile := filepath.Join(genPath, "table", "user.sharding.custom.go")
 		t.Assert(gfile.Exists(tableFile), true)
 		t.Assert(gfile.Exists(metaFile), true)
 		t.Assert(gfile.Exists(shardingFile), true)
+		t.Assert(gfile.Exists(customFile), true)
+		t.Assert(gfile.Exists(filepath.Join(genPath, "table", "gooq_sharding.gen.go")), false)
 		t.Assert(gfile.Exists(filepath.Join(genPath, "table", "user.go")), false)
 		t.Assert(gfile.Exists(filepath.Join(genPath, "table", "user_00.go")), false)
 		t.Assert(gfile.Exists(filepath.Join(genPath, "table", "user_01.go")), false)
 		tableContent := gfile.GetContents(tableFile)
 		metaContent := gfile.GetContents(metaFile)
 		shardingContent := gfile.GetContents(shardingFile)
+		customContent := gfile.GetContents(customFile)
 
-		t.Assert(gstr.Contains(shardingContent, `func RegisterUserSharding(rule gooq.ShardingRule) {`), true)
-		t.Assert(gstr.Contains(shardingContent, `UserMeta.Sharding = rule`), true)
+		t.Assert(gstr.Contains(shardingContent, "Register"), false)
 		t.Assert(gstr.Contains(shardingContent, `func (t *UserTable) Physical(name string) *UserTable {`), true)
 		t.Assert(gstr.Contains(shardingContent, `func (t *UserTable) ShardBy(value any) *UserTable {`), true)
 		t.Assert(gstr.Contains(shardingContent, `func (t *UserTable) Named(name string) *UserTable {`), false)
 
 		t.Assert(gstr.Contains(metaContent, `TableName: "user"`), true)
+		t.Assert(gstr.Contains(metaContent, `Sharding:`), true)
+		t.Assert(gstr.Contains(metaContent, `userShardingRule{}`), true)
 		t.Assert(gstr.Contains(metaContent, `ShardNames: []string{`), true)
 		t.Assert(gstr.Contains(metaContent, `"user_00",`), true)
 		t.Assert(gstr.Contains(metaContent, `"user_01",`), true)
 		t.Assert(gstr.Contains(tableContent, `type UserTable struct {`), true)
 		t.Assert(gstr.Contains(tableContent, "Sharding"), false)
 
-		register := gfile.GetContents(filepath.Join(genPath, "table", "gooq_sharding.gen.go"))
-		t.Assert(gstr.Contains(register, `func RegisterSharding(rule gooq.ShardingRule) {`), true)
-		t.Assert(gstr.Contains(register, `UserMeta.Sharding = rule`), true)
+		t.Assert(gstr.Contains(customContent, `type userShardingRule struct{}`), true)
+		t.Assert(gstr.Contains(customContent, `func (userShardingRule) TableName(`), true)
+		t.Assert(gstr.Contains(customContent, "gooq.ShardingTableMeta"), true)
+		t.Assert(gstr.Contains(customContent, "is not implemented"), true)
+		t.Assert(gstr.Contains(customContent, "DO NOT EDIT"), false)
+
+		// 已有的自定义规则文件重新生成时不覆盖。
+		t.AssertNil(gfile.PutContents(customFile, "package table\n"))
+		Generate(ctx, Input{
+			Link:       "sqlite::@file(" + dbPath + ")",
+			Path:       genPath,
+			TablesFile: yaml,
+		})
+		t.Assert(gfile.GetContents(customFile), "package table\n")
 
 		// 模型同样只生成逻辑表。
 		t.Assert(gfile.Exists(filepath.Join(genPath, "model", "user.model.gen.go")), true)
@@ -482,7 +500,11 @@ func TestGenerateSpecialTypes(t *testing.T) {
 			{Name: "span", LocalType: gooq.LocalTypeString},
 			{Name: "email", LocalType: gooq.LocalTypeString, Unique: true},
 		}
-		tableContent, metaContent, _, err := generateTableContents(context.Background(), database, tableSpec{Physical: "sample", Logical: "sample"}, "table", columns)
+		data, err := newTableData(context.Background(), database, tableSpec{Physical: "sample", Logical: "sample"}, "table", columns)
+		t.AssertNil(err)
+		tableContent, err := renderTemplate(tplFileTable, data)
+		t.AssertNil(err)
+		metaContent, err := renderTemplate(tplFileMeta, data)
 		t.AssertNil(err)
 		t.Assert(gstr.Contains(tableContent, "gooq.Field[string]"), true)
 		t.Assert(gstr.Contains(metaContent, `LocalType: gooq.LocalTypeDecimal`), true)
@@ -501,7 +523,7 @@ func TestGenerateSpecialTypes(t *testing.T) {
 	})
 }
 
-// TestInit 验证 init 子命令：生成 hack/gooq.yaml 与 table/model/record 三个模板，已存在文件不覆盖。
+// TestInit 验证 init 子命令：生成 hack/gooq.yaml 与模板，已存在文件不覆盖。
 func TestInit(t *testing.T) {
 	gtest.C(t, func(t *gtest.T) {
 		var (
@@ -521,11 +543,11 @@ func TestInit(t *testing.T) {
 		tplPath := filepath.Join(tmpDir, "hack", "template", "table.tmpl")
 		metaPath := filepath.Join(tmpDir, "hack", "template", "meta.tmpl")
 		shardingPath := filepath.Join(tmpDir, "hack", "template", "sharding.tmpl")
-		registerPath := filepath.Join(tmpDir, "hack", "template", "register.tmpl")
+		customPath := filepath.Join(tmpDir, "hack", "template", "sharding_custom.tmpl")
 		modelPath := filepath.Join(tmpDir, "hack", "template", "model.tmpl")
 		recordPath := filepath.Join(tmpDir, "hack", "template", "record.tmpl")
 
-		// 首次 init：生成配置与三个模板。
+		// 首次 init：生成配置与全部模板。
 		out, err := run("init")
 		if err != nil {
 			t.Fatalf("init failed: %v\n%s", err, out)
@@ -534,7 +556,8 @@ func TestInit(t *testing.T) {
 		t.Assert(gfile.Exists(tplPath), true)
 		t.Assert(gfile.Exists(metaPath), true)
 		t.Assert(gfile.Exists(shardingPath), true)
-		t.Assert(gfile.Exists(registerPath), true)
+		t.Assert(gfile.Exists(customPath), true)
+		t.Assert(gfile.Exists(filepath.Join(tmpDir, "hack", "template", "register.tmpl")), false)
 		t.Assert(gfile.Exists(modelPath), true)
 		t.Assert(gfile.Exists(recordPath), true)
 		cfgContent := gfile.GetContents(cfgPath)
@@ -545,7 +568,7 @@ func TestInit(t *testing.T) {
 		t.Assert(gstr.Contains(gfile.GetContents(tplPath), "TableBase"), true)
 		t.Assert(gstr.Contains(gfile.GetContents(metaPath), "TableMeta"), true)
 		t.Assert(gstr.Contains(gfile.GetContents(shardingPath), "ShardBy"), true)
-		t.Assert(gstr.Contains(gfile.GetContents(registerPath), "RegisterSharding"), true)
+		t.Assert(gstr.Contains(gfile.GetContents(customPath), "ShardingTableMeta"), true)
 
 		// 二次 init：已存在文件不覆盖。
 		t.AssertNil(gfile.PutContents(cfgPath, "# CUSTOM_CONFIG\n"))
