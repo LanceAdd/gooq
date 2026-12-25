@@ -12,6 +12,7 @@ var {{.GoName}}Meta = &{{.GooqRef}}TableMeta{
 	TableName: {{printf "%q" .TableName}},
 	Schema:    {{printf "%q" .Schema}},
 {{- if .Sharding}}
+	Sharding:   {{.ShardingRuleName}}{},
 	ShardNames: []string{
 {{range .Shards}}		{{printf "%q" .}},
 {{end}}	},

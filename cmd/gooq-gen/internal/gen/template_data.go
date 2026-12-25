@@ -10,12 +10,13 @@ type TableData struct {
 	GooqRef    string   // 引用 gooq 包的前缀："gooq."；输出包本身是 gooq 时为空
 	GooqImport string   // gooq 包的 import path；输出包本身是 gooq 时为空
 	Imports    []string // 字段类型需要的额外 import
-	TableName  string
-	GoName     string
-	Schema     string
-	Sharding   bool
-	Shards     []string
-	Fields     []TableField
+	TableName        string
+	GoName           string
+	ShardingRuleName string
+	Schema           string
+	Sharding         bool
+	Shards           []string
+	Fields           []TableField
 }
 
 // TableField 是 table/ 包下模板的单个字段数据。
@@ -52,16 +53,3 @@ type ModelField struct {
 	Nullable  bool
 }
 
-// ShardingRegisterData 是包级 gooq_sharding.gen.go 的渲染数据。
-type ShardingRegisterData struct {
-	Package    string
-	GooqRef    string
-	GooqImport string
-	Tables     []ShardingTable
-}
-
-// ShardingTable 是 gooq_sharding.gen.go 里需要注册分片规则的一张表。
-type ShardingTable struct {
-	Logical string
-	GoName  string
-}

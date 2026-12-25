@@ -6,7 +6,6 @@ import (
 	"embed"
 	"fmt"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/gogf/gf/v2/os/gfile"
@@ -24,7 +23,6 @@ func generateTable(ctx context.Context, database *db.DB, specs []tableSpec, dirP
 	for _, spec := range specs {
 		generateTableSingle(ctx, database, spec, dirPathTable)
 	}
-	generateShardingRegister(specs, dirPathTable)
 }
 
 func generateTableSingle(ctx context.Context, database *db.DB, spec tableSpec, dirPathTable string) {
@@ -32,52 +30,38 @@ func generateTableSingle(ctx context.Context, database *db.DB, spec tableSpec, d
 	if err != nil {
 		mlog.Fatalf(`fetching tables fields failed for table "%s": %+v`, spec.Physical, err)
 	}
-	fileName := formatFileName(spec.Logical, "")
-	tableContent, metaContent, shardingContent, err := generateTableContents(ctx, database, spec, dirPathTable, columns)
+	data, err := newTableData(ctx, database, spec, dirPathTable, columns)
 	if err != nil {
 		mlog.Fatalf(`generating gooq table content failed for table "%s": %+v`, spec.Logical, err)
 	}
-	writeGenerated(gfile.Join(dirPathTable, fileName+".table"+generatedFileSuffix), tableContent)
-	writeGenerated(gfile.Join(dirPathTable, fileName+".meta"+generatedFileSuffix), metaContent)
+	type outputFile struct {
+		template string
+		path     string
+	}
+	fileName := formatFileName(spec.Logical, "")
 	shardingPath := gfile.Join(dirPathTable, fileName+".sharding"+generatedFileSuffix)
+	files := []outputFile{
+		{tplFileTable, gfile.Join(dirPathTable, fileName+".table"+generatedFileSuffix)},
+		{tplFileMeta, gfile.Join(dirPathTable, fileName+".meta"+generatedFileSuffix)},
+	}
 	if spec.Sharding {
-		writeGenerated(shardingPath, shardingContent)
+		files = append(files, outputFile{tplFileSharding, shardingPath})
+		customPath := gfile.Join(dirPathTable, fileName+customFileSuffix)
+		if gfile.Exists(customPath) {
+			mlog.Print("skipped, already exists:", gfile.RealPath(customPath))
+		} else {
+			files = append(files, outputFile{tplFileCustom, customPath})
+		}
 	} else if gfile.Exists(shardingPath) {
 		_ = gfile.Remove(shardingPath)
 	}
-}
-
-func generateShardingRegister(specs []tableSpec, dirPathTable string) {
-	path := gfile.Join(dirPathTable, "gooq_sharding"+generatedFileSuffix)
-	var tables []ShardingTable
-	for _, spec := range specs {
-		if spec.Sharding {
-			tables = append(tables, ShardingTable{
-				Logical: spec.Logical,
-				GoName:  formatFieldName(spec.Logical, FieldNameCaseCamel),
-			})
+	for _, file := range files {
+		content, err := renderTemplate(file.template, data)
+		if err != nil {
+			mlog.Fatalf(`generating gooq table content failed for table "%s": %+v`, spec.Logical, err)
 		}
+		writeGenerated(file.path, content)
 	}
-	if len(tables) == 0 {
-		if gfile.Exists(path) {
-			_ = gfile.Remove(path)
-		}
-		return
-	}
-	slices.SortFunc(tables, func(a, b ShardingTable) int {
-		return strings.Compare(a.GoName, b.GoName)
-	})
-	gooqRef, gooqImport := gooqPackageRef(filepath.Base(dirPathTable))
-	content, err := renderTemplate(tplFileRegister, ShardingRegisterData{
-		Package:    filepath.Base(dirPathTable),
-		GooqRef:    gooqRef,
-		GooqImport: gooqImport,
-		Tables:     tables,
-	})
-	if err != nil {
-		mlog.Fatalf("generating sharding register failed: %+v", err)
-	}
-	writeGenerated(path, content)
 }
 
 // gooqPackageRef 返回引用 gooq 包所需的前缀与 import path；输出包本身是 gooq 时都为空。
@@ -86,31 +70,6 @@ func gooqPackageRef(packageName string) (ref, importPath string) {
 		return "", ""
 	}
 	return "gooq.", gooqImportPath
-}
-
-func generateTableContents(
-	ctx context.Context, database *db.DB, spec tableSpec, dirPathTable string, columns []db.Column,
-) (string, string, string, error) {
-	data, err := newTableData(ctx, database, spec, dirPathTable, columns)
-	if err != nil {
-		return "", "", "", err
-	}
-	tableContent, err := renderTemplate(tplFileTable, data)
-	if err != nil {
-		return "", "", "", err
-	}
-	metaContent, err := renderTemplate(tplFileMeta, data)
-	if err != nil {
-		return "", "", "", err
-	}
-	var shardingContent string
-	if spec.Sharding {
-		shardingContent, err = renderTemplate(tplFileSharding, data)
-		if err != nil {
-			return "", "", "", err
-		}
-	}
-	return tableContent, metaContent, shardingContent, nil
 }
 
 func newTableData(
@@ -146,17 +105,23 @@ func newTableData(
 	if hasUUID {
 		imports = append(imports, "github.com/google/uuid")
 	}
+	goName := formatFieldName(spec.Logical, FieldNameCaseCamel)
+	var shardingRuleName string
+	if spec.Sharding {
+		shardingRuleName = lowerFirst(goName) + "ShardingRule"
+	}
 	return TableData{
-		Package:    filepath.Base(dirPathTable),
-		GooqRef:    gooqRef,
-		GooqImport: gooqImport,
-		Imports:    imports,
-		TableName:  spec.Logical,
-		GoName:     formatFieldName(spec.Logical, FieldNameCaseCamel),
-		Schema:     currentSchema(ctx, database),
-		Sharding:   spec.Sharding,
-		Shards:     spec.Shards,
-		Fields:     fields,
+		Package:          filepath.Base(dirPathTable),
+		GooqRef:          gooqRef,
+		GooqImport:       gooqImport,
+		Imports:          imports,
+		TableName:        spec.Logical,
+		GoName:           goName,
+		ShardingRuleName: shardingRuleName,
+		Schema:           currentSchema(ctx, database),
+		Sharding:         spec.Sharding,
+		Shards:           spec.Shards,
+		Fields:           fields,
 	}, nil
 }
 

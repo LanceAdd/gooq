@@ -3,17 +3,6 @@
 // ==========================================================================
 
 package {{.Package}}
-{{if .GooqImport}}
-import (
-	{{printf "%q" .GooqImport}}
-)
-{{end}}
-func Register{{.GoName}}Sharding(rule {{.GooqRef}}ShardingRule) {
-	if rule == nil {
-		panic("gooq: sharding rule is required")
-	}
-	{{.GoName}}Meta.Sharding = rule
-}
 
 func (t *{{.GoName}}Table) Physical(name string) *{{.GoName}}Table {
 	if name == "" {

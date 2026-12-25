@@ -1,0 +1,12 @@
+package {{.Package}}
+
+import (
+{{if .GooqImport}}	{{printf "%q" .GooqImport}}
+{{end}}	"fmt"
+)
+
+type {{.ShardingRuleName}} struct{}
+
+func ({{.ShardingRuleName}}) TableName(meta {{.GooqRef}}ShardingTableMeta, value any) (string, error) {
+	return "", fmt.Errorf("gooq: %s sharding rule is not implemented", meta.LogicalName)
+}

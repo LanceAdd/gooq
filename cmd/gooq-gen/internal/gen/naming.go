@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/gogf/gf/v2/text/gstr"
 )
@@ -30,6 +31,11 @@ func formatFieldName(fieldName string, nameCase FieldNameCase) string {
 	default:
 		return ""
 	}
+}
+
+func lowerFirst(name string) string {
+	r, size := utf8.DecodeRuneInString(name)
+	return string(unicode.ToLower(r)) + name[size:]
 }
 
 func formatFileName(fileName, nameCase string) string {

@@ -11,7 +11,7 @@ type ShardingTableMeta struct {
 // ShardingRule 按表信息和分片值算出物理表名。
 // 返回值是单个未加引号的表名，例如 user_03。库负责加引号。
 // schema 仍用 TableMeta 上原来的值，不要写进返回值。
-// 同一个实例可以注册到多张分片表。实现必须无状态，不要把表名存进规则自己。
+// 同一个规则实例可以赋给多张分片表。实现必须无状态，不要把表名存进规则自己。
 type ShardingRule interface {
 	TableName(table ShardingTableMeta, value any) (string, error)
 }

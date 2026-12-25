@@ -31,10 +31,11 @@ type Input struct {
 const (
 	dirPathTable        = "table"
 	generatedFileSuffix = ".gen.go"
+	customFileSuffix    = ".sharding.custom.go"
 	tplFileTable        = "table.tmpl"
 	tplFileMeta         = "meta.tmpl"
 	tplFileSharding     = "sharding.tmpl"
-	tplFileRegister     = "register.tmpl"
+	tplFileCustom       = "sharding_custom.tmpl"
 	tplFileModel        = "model.tmpl"
 	tplFileRecord       = "record.tmpl"
 	hackDirName         = "hack"
@@ -86,13 +87,23 @@ func renderTemplate(name string, data any) (string, error) {
 	return buf.String(), nil
 }
 
-func printTemplateSources(specs []tableSpec) {
+func printTemplateSources(specs []tableSpec, dirPathTable string) {
 	names := []string{tplFileTable, tplFileMeta, tplFileModel, tplFileRecord}
+	var sharded, needCustom bool
 	for _, spec := range specs {
-		if spec.Sharding {
-			names = append(names, tplFileSharding, tplFileRegister)
-			break
+		if !spec.Sharding {
+			continue
 		}
+		sharded = true
+		if !gfile.Exists(gfile.Join(dirPathTable, formatFileName(spec.Logical, "")+customFileSuffix)) {
+			needCustom = true
+		}
+	}
+	if sharded {
+		names = append(names, tplFileSharding)
+	}
+	if needCustom {
+		names = append(names, tplFileCustom)
 	}
 	for _, name := range names {
 		_, source := getTemplate(name)
@@ -115,7 +126,7 @@ func Init() {
 		{gfile.Join(hackDirName, tplDirName, tplFileTable), embeddedTemplate(tplFileTable)},
 		{gfile.Join(hackDirName, tplDirName, tplFileMeta), embeddedTemplate(tplFileMeta)},
 		{gfile.Join(hackDirName, tplDirName, tplFileSharding), embeddedTemplate(tplFileSharding)},
-		{gfile.Join(hackDirName, tplDirName, tplFileRegister), embeddedTemplate(tplFileRegister)},
+		{gfile.Join(hackDirName, tplDirName, tplFileCustom), embeddedTemplate(tplFileCustom)},
 		{gfile.Join(hackDirName, tplDirName, tplFileModel), embeddedTemplate(tplFileModel)},
 		{gfile.Join(hackDirName, tplDirName, tplFileRecord), embeddedTemplate(tplFileRecord)},
 	} {
@@ -159,8 +170,9 @@ func Generate(ctx context.Context, in Input) {
 	if err = validateShardSchemas(ctx, database, specs); err != nil {
 		mlog.Fatalf("sharding tables validation failed: %+v", err)
 	}
-	printTemplateSources(specs)
-	generateTable(ctx, database, specs, gfile.Join(in.Path, dirPathTable))
+	tableDir := gfile.Join(in.Path, dirPathTable)
+	printTemplateSources(specs, tableDir)
+	generateTable(ctx, database, specs, tableDir)
 	generateModel(ctx, database, specs, gfile.Join(in.Path, dirPathModel))
 
 	mlog.Print("done!")
