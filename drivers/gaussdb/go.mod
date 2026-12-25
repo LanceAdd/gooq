@@ -5,7 +5,7 @@ go 1.25.0
 require (
 	gitee.com/opengauss/openGauss-connector-go-pq v1.0.7
 	github.com/google/uuid v1.6.0
-	github.com/lanceadd/gooq v0.1.13
+	github.com/lanceadd/gooq v0.1.14
 )
 
 require (

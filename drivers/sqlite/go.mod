@@ -3,7 +3,7 @@ module github.com/lanceadd/gooq/drivers/sqlite
 go 1.25.0
 
 require (
-	github.com/lanceadd/gooq v0.1.13
+	github.com/lanceadd/gooq v0.1.14
 	modernc.org/sqlite v1.30.0
 )
 

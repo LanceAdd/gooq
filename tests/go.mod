@@ -4,7 +4,7 @@ go 1.25.0
 
 require (
 	github.com/gogf/gf/v2 v2.10.7
-	github.com/lanceadd/gooq v0.1.13
+	github.com/lanceadd/gooq v0.1.14
 	github.com/lanceadd/gooq/drivers/sqlite v0.0.0
 )
 
